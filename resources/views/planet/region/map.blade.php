@@ -263,6 +263,7 @@
             })->values()) !!},
             generators: @json($generatorsData),
             updateTilesBatchUrl: "{{ route('regions.tiles-batch') }}",
+            saveMapImageUrl: "{{ route('regions.save-map-image') }}",
             csrfToken: $('meta[name="csrf-token"]').attr('content'),
             isReadOnly: {{ isset($isReadOnly) && $isReadOnly ? 'true' : 'false' }}
         };
@@ -731,6 +732,24 @@
             $('#html-generators-container').html(gensHtml);
         }
 
+        // Cattura il canvas (senza griglia/preview) e lo salva come modified_image della regione
+        function exportMapImage() {
+            try {
+                mapGridLayer.visible = false;
+                mapPreviewLayer.visible = false;
+                mapApp.renderer.render(mapApp.stage);
+                var dataUrl = mapApp.view.toDataURL('image/png');
+                mapGridLayer.visible = true;
+                mapPreviewLayer.visible = true;
+                mapApp.renderer.render(mapApp.stage);
+                $.post(regionConfig.saveMapImageUrl, { region_id: regionConfig.id, image: dataUrl });
+            } catch (e) {
+                console.error('exportMapImage:', e);
+                mapGridLayer.visible = true;
+                mapPreviewLayer.visible = true;
+            }
+        }
+
         function saveTilesBatch(tiles, onError, onComplete) {
             $.ajaxSetup({
                 headers: {
@@ -760,6 +779,7 @@
                         }
                         return;
                     }
+                    exportMapImage();
                     if (typeof onComplete === 'function') {
                         onComplete(true);
                     }

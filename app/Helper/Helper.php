@@ -17,6 +17,30 @@ class Helper
 {
 
     public const TILE_SIZE = 40;
+
+    /**
+     * Appiattisce i pixel trasparenti di un PNG su sfondo bianco.
+     * Le immagini con alpha mostrano aree nere sul fondo scuro della griglia.
+     */
+    public static function flattenTransparentPng(string $path): void
+    {
+        $src = @imagecreatefrompng($path);
+        if (!$src) {
+            return;
+        }
+        imagesavealpha($src, true);
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $dst = imagecreatetruecolor($w, $h);
+        imagealphablending($dst, false);
+        $white = imagecolorallocate($dst, 255, 255, 255);
+        imagefilledrectangle($dst, 0, 0, $w, $h, $white);
+        imagealphablending($dst, true);
+        imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
+        imagepng($dst, $path);
+        imagedestroy($src);
+        imagedestroy($dst);
+    }
     public const DEFAULT_FONT_SIZE = 16;
     public const DEFAULT_FONT_FAMILY = 'Consolas';
 

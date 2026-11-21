@@ -14,7 +14,57 @@ class Region extends Model
     const STATE_GENERATED_LABEL = 'Immagine Generata';
     const STATE_COMPLETED_LABEL = 'Completato';
 
-    protected $fillable = ['planet_id', 'climate_id', 'name', 'width', 'height', 'description', 'state', 'filename', 'original_image', 'modified_image'];
+    protected $fillable = ['planet_id', 'climate_id', 'name', 'width', 'height', 'description', 'state', 'filename', 'original_image', 'modified_image', 'pos_x', 'pos_y'];
+
+    protected $casts = [
+        'width'  => 'integer',
+        'height' => 'integer',
+        'pos_x'  => 'integer',
+        'pos_y'  => 'integer',
+    ];
+
+    /**
+     * Normalizza una mappa regione (JSON) in una lista di entry {i, j, tile_id, tile?, generator?}.
+     * Supporta il formato oggetti [{i,j,tile|tile_id}] e il formato legacy 2D map[y][x] = tileId.
+     */
+    public static function normalizeMap($map): array
+    {
+        $entries = [];
+        if (!is_array($map)) {
+            return $entries;
+        }
+
+        foreach ($map as $key => $item) {
+            if (is_array($item) && isset($item['i'], $item['j'])) {
+                $entry = ['i' => (int) $item['i'], 'j' => (int) $item['j']];
+                $tileData = $item['tile'] ?? null;
+                $tileId = is_object($tileData) ? ($tileData->id ?? null) : (is_array($tileData) ? ($tileData['id'] ?? null) : null);
+                if (!$tileId && isset($item['tile_id'])) {
+                    $tileId = (int) $item['tile_id'];
+                }
+                if ($tileId) {
+                    $entry['tile_id'] = (int) $tileId;
+                    if ($tileData) {
+                        $entry['tile'] = $tileData;
+                    }
+                }
+                if (isset($item['generator'])) {
+                    $entry['generator'] = $item['generator'];
+                }
+                $entries[] = $entry;
+            } elseif (is_int($key) && is_array($item)) {
+                // Formato legacy: riga y => [x => tileId]
+                foreach ($item as $x => $tileId) {
+                    if ($tileId === null) {
+                        continue;
+                    }
+                    $entries[] = ['i' => (int) $key, 'j' => (int) $x, 'tile_id' => (int) $tileId];
+                }
+            }
+        }
+
+        return $entries;
+    }
 
     public function planet()
     {

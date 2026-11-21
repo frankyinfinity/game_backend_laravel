@@ -38,6 +38,7 @@
                             </th>
                             <th>Nome</th>
                             <th>Descrizione</th>
+                            <th>Stato</th>
                             <th>Azioni</th>
                         </tr>
                         </thead>
@@ -82,6 +83,7 @@
                     },
                     {data:"name", name:"name"},
                     {data:"description", name:"description"},
+                    {data:"state", name:"state"},
                     {data:"id", name:"id"},
                 ],
                 sDom: '<"dataTables_top"lfBr>t<"dataTables_bottom"ip><"clear">',
@@ -110,9 +112,17 @@
                     },
                     {
                         render: function(data, type, row){
-                            return '<button type="button" class="btn btn-primary btn-block btn-sm btn_edit" data-id="'+data+'"><i class="fa fa-eye"></i></button>';
+                            var completed = Number(data) === 2;
+                            return '<span class="badge badge-' + (completed ? 'success' : 'secondary') + '">' +
+                                (completed ? 'Completato' : 'Creato') + '</span>';
                         },
                         targets:   3
+                    },
+                    {
+                        render: function(data, type, row){
+                            return '<button type="button" class="btn btn-primary btn-block btn-sm btn_edit" data-id="'+data+'"><i class="fa fa-eye"></i></button>';
+                        },
+                        targets:   4
                     },
                 ],
             });

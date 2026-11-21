@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\GenerateRegionImagesJob;
+use App\Models\Climate;
 use App\Models\Region;
 use Illuminate\Http\Request;
 use App\Models\Planet;
@@ -52,7 +54,32 @@ class PlanetController extends Controller
         $planet = Planet::query()->findOrFail($id);
         $zonePlanet = $planet->zonePlanets()->with('zone.star')->first();
         $star = optional(optional($zonePlanet)->zone)->star;
-        return view("planet.show", compact("planet", "star"));
+        $climates = Climate::orderBy('name')->get();
+        $regions = $planet->regions()->with('climate')->get();
+        // Self-healing: ogni cella deve mostrare il modified — se manca, rigenera le immagini dalla mappa
+        foreach ($regions as $r) {
+            if (!$r->modified_image) {
+                try {
+                    GenerateRegionImagesJob::dispatchSync($r);
+                    $r->refresh();
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+        $regionsByPos = $regions->keyBy(function ($r) {
+            return $r->pos_x . '_' . $r->pos_y;
+        });
+        return view("planet.show", compact("planet", "star", "climates", "regionsByPos"));
+    }
+
+    /**
+     * Regioni del pianeta in formato JSON per la griglia (polling).
+     */
+    public function regionsGrid(string $id)
+    {
+        $planet = Planet::query()->findOrFail($id);
+        $regions = $planet->regions()->get(['id', 'name', 'pos_x', 'pos_y', 'state', 'original_image', 'modified_image', 'updated_at']);
+        return response()->json(['regions' => $regions]);
     }
 
     /**
@@ -77,8 +104,27 @@ class PlanetController extends Controller
             "description" => $request->description,
         ];
 
+        // Impostazioni regione: aggiornate solo se presenti nella richiesta
+        $regionFields = $request->only(['planet_region_width', 'planet_region_height', 'planet_climate_id']);
+        if (array_key_exists('planet_region_width', $regionFields)) {
+            $regionFields['planet_region_width'] = (int) $regionFields['planet_region_width'];
+        }
+        if (array_key_exists('planet_region_height', $regionFields)) {
+            $regionFields['planet_region_height'] = (int) $regionFields['planet_region_height'];
+        }
+        if (array_key_exists('planet_climate_id', $regionFields) && $regionFields['planet_climate_id'] === '') {
+            $regionFields['planet_climate_id'] = null;
+        }
+        $fields = array_merge($fields, $regionFields);
+
         $planet->update($fields);
-        return redirect(route('planets.show', [$id]));
+
+        if ($request->ajax()) {
+            return response()->json(['success' => true, 'planet' => $planet->fresh()]);
+        }
+
+        $anchor = !empty($regionFields) ? '#tab-regioni' : '';
+        return redirect()->to(route('planets.show', [$id]) . $anchor);
 
     }
 

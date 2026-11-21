@@ -71,6 +71,14 @@ class GenerateRegionImagesJob implements ShouldQueue
         $height = $region->height;
         $tileSize = \App\Helper\Helper::TILE_SIZE;
 
+        // Lookup normalizzato: supporta sia il formato 2D map[y][x] sia gli oggetti {i,j,tile}
+        $tileAt = [];
+        foreach (Region::normalizeMap($map) as $e) {
+            if (!empty($e['tile_id'])) {
+                $tileAt[$e['i'] . '_' . $e['j']] = $e['tile_id'];
+            }
+        }
+
         // Create canvas using Intervention Image v4
         $manager = ImageManager::usingDriver(Driver::class);
         $canvas = $manager->createImage($width * $tileSize, $height * $tileSize);
@@ -78,7 +86,7 @@ class GenerateRegionImagesJob implements ShouldQueue
         // For each position in map
         for ($y = 0; $y < $height; $y++) {
             for ($x = 0; $x < $width; $x++) {
-                $tileId = $map[$y][$x] ?? null;
+                $tileId = $tileAt[$y . '_' . $x] ?? null;
                 if ($tileId) {
                     $tile = Tile::find($tileId);
                     if ($tile && Storage::disk('tile')->exists($tile->id . '.png')) {
@@ -108,6 +116,10 @@ class GenerateRegionImagesJob implements ShouldQueue
 
         // Save modified_uid.png (identical for now)
         $canvas->save(Storage::disk('map_tile')->path($region->id . '/' . $modifiedFilename));
+
+        // Appiattisce l'alpha su bianco: aree non coperte non devono apparire nere sulla griglia
+        \App\Helper\Helper::flattenTransparentPng(Storage::disk('map_tile')->path($region->id . '/' . $originalFilename));
+        \App\Helper\Helper::flattenTransparentPng(Storage::disk('map_tile')->path($region->id . '/' . $modifiedFilename));
 
         // Update region with filenames and set state to STATE_GENERATED
         $region->update([

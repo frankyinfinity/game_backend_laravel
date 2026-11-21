@@ -103,6 +103,7 @@ Route::group(['middleware' => ['auth']], function () {
     Route::resource('planets', App\Http\Controllers\PlanetController::class);
     Route::post('/planets/list/table', [App\Http\Controllers\PlanetController::class, 'listDataTable'])->name(name: 'planets.datatable');
     Route::post('/planets/delete', action: [App\Http\Controllers\PlanetController::class, 'delete'])->name('planets.delete');
+    Route::get('/planets/{planet}/regions-grid', [App\Http\Controllers\PlanetController::class, 'regionsGrid'])->name('planets.regions-grid');
 
     //Star
     Route::resource('stars', App\Http\Controllers\StarController::class);
@@ -138,12 +139,15 @@ Route::group(['middleware' => ['auth']], function () {
     Route::get('/regions/page/edit/{id}', [App\Http\Controllers\RegionController::class, 'edit'])->name(name: 'regions.edit');
     Route::get('/regions/page/edit-map/{id}', [App\Http\Controllers\RegionController::class, 'editMap'])->name(name: 'regions.edit-map');
     Route::post('/regions/action/store', [App\Http\Controllers\RegionController::class, 'store'])->name(name: 'regions.store');
+    Route::post('/regions/action/store-all', [App\Http\Controllers\RegionController::class, 'storeAll'])->name(name: 'regions.store-all');
+    Route::post('/regions/action/complete-all', [App\Http\Controllers\RegionController::class, 'completeAll'])->name(name: 'regions.complete-all');
     Route::put('/regions/action/update/{id}', [App\Http\Controllers\RegionController::class, 'update'])->name(name: 'regions.update');
     Route::post('/regions/action/generate-images/{id}', [App\Http\Controllers\RegionController::class, 'generateImages'])->name(name: 'regions.generate-images');
     Route::post('/regions/action/complete-region/{id}', [App\Http\Controllers\RegionController::class, 'completeRegion'])->name(name: 'regions.complete-region');
     Route::post('/regions/action/delete', action: [App\Http\Controllers\RegionController::class, 'delete'])->name('regions.delete');
     Route::post('/regions/action/tile', action: [App\Http\Controllers\RegionController::class, 'updateTile'])->name('regions.tile');
     Route::post('/regions/action/tiles-batch', action: [App\Http\Controllers\RegionController::class, 'updateTiles'])->name('regions.tiles-batch');
+    Route::post('/regions/action/save-map-image', action: [App\Http\Controllers\RegionController::class, 'saveMapImage'])->name('regions.save-map-image');
 
     //Entity
     Route::get('entities/position', [App\Http\Controllers\EntityController::class, 'position']);

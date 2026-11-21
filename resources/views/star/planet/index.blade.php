@@ -167,9 +167,13 @@
             items.forEach(function (it, i) {
                 var col = palette[i % palette.length];
                 var pname = (it.zp.planet && it.zp.planet.name) ? it.zp.planet.name : ('Pianeta #' + it.zp.planet_id);
+                var completed = it.zp.planet && Number(it.zp.planet.state) === 2;
+                var pstate = '<span class="badge badge-' + (completed ? 'success' : 'secondary') + ' mr-1">' +
+                    (completed ? 'Completato' : 'Creato') + '</span>';
                 html += '<div class="d-flex align-items-center border rounded px-2 py-1 mb-1">' +
                     '<span style="flex:0 0 auto;width:18px;height:18px;border-radius:50%;border:1px solid #999;background:rgb(' + col + ')"></span>' +
                     '<span class="ml-2 flex-grow-1"><strong>' + esc(pname) + '</strong> <small class="text-muted">' + esc(it.zone.name) + ' · raggio ' + it.zp.radius + '</small></span>' +
+                    pstate +
                     '<a href="' + planetShowUrl.replace('__ID__', it.zp.planet_id) + '" class="btn btn-info btn-xs mr-1" title="Modifica pianeta"><i class="fa fa-edit"></i></a>' +
                     '<button type="button" class="btn btn-danger btn-xs sp_del" data-id="' + it.zp.id + '" title="Rimuovi pianeta"><i class="fa fa-trash"></i></button>' +
                     '</div>';

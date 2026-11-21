@@ -80,7 +80,7 @@ class RegionController extends Controller
         $map = [];
         if ($region->filename !== null) {
             $jsonContent = Storage::disk('regions')->get($region->id . '/' . $region->filename);
-            $map = json_decode($jsonContent, true);
+            $map = $this->hydrateMapEntries(json_decode($jsonContent, true) ?: []);
         }
 
         $isReadOnly = $region->state === \App\Models\Region::STATE_COMPLETED;
@@ -94,18 +94,148 @@ class RegionController extends Controller
     public function store(Request $request)
     {
 
-        Region::query()->create([
-            "planet_id" => $request->planet_id,
+        $planet = Planet::query()->findOrFail($request->planet_id);
+
+        $posX = (int) $request->pos_x;
+        $posY = (int) $request->pos_y;
+
+        if (Region::query()->where('planet_id', $planet->id)->where('pos_x', $posX)->where('pos_y', $posY)->exists()) {
+            $msg = 'La posizione selezionata e\' gia\' occupata da una regione.';
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->to(route('planets.show', [$planet->id]) . '#tab-regioni')->with('error', $msg);
+        }
+
+        // La dimensione della regione e' quella impostata sul pianeta
+        $width  = $planet->planet_region_width ?: $request->width;
+        $height = $planet->planet_region_height ?: $request->height;
+
+        $region = Region::query()->create([
+            "planet_id" => $planet->id,
             "climate_id" => $request->climate_id,
             "name" => $request->name,
-            "width" => $request->width,
-            "height" => $request->height,
+            "width" => $width,
+            "height" => $height,
             "description" => $request->description,
+            "pos_x" => $posX,
+            "pos_y" => $posY,
             "state" => Region::STATE_CREATED,
         ]);
 
-        return redirect(route('planets.show', [$request->planet_id]));
+        // Genera subito le immagini della regione (sincrono: non dipende dal queue worker)
+        try {
+            GenerateRegionImagesJob::dispatchSync($region);
+            $region->refresh();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Generazione immagini regione ' . $region->id . ' fallita: ' . $e->getMessage());
+        }
 
+        // Aggiungere una regione su un pianeta completato lo riporta a CREATED
+        if ($planet->state === Planet::STATE_COMPLETED) {
+            $planet->update(['state' => Planet::STATE_CREATED]);
+        }
+
+        if ($request->ajax()) {
+            return response()->json(['success' => true, 'region' => $region]);
+        }
+
+        return redirect()->to(route('planets.show', [$planet->id]) . '#tab-regioni');
+
+    }
+
+    /**
+     * Crea in massa tutte le regioni mancanti sulle posizioni libere della griglia del pianeta.
+     */
+    public function storeAll(Request $request)
+    {
+        $planet = Planet::query()->findOrFail($request->planet_id);
+
+        $w = (int) $planet->planet_region_width;
+        $h = (int) $planet->planet_region_height;
+        if ($w <= 0 || $h <= 0) {
+            return response()->json(['success' => false, 'message' => 'Imposta prima Larghezza e Altezza regione.'], 422);
+        }
+
+        $climateId = $request->climate_id ?: $planet->planet_climate_id;
+
+        $existing = $planet->regions()->get()->keyBy(function ($r) {
+            return $r->pos_x . '_' . $r->pos_y;
+        });
+
+        $created = 0;
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                if ($existing->has($x . '_' . $y)) {
+                    continue;
+                }
+
+                $region = Region::query()->create([
+                    'planet_id' => $planet->id,
+                    'climate_id' => $climateId,
+                    'name' => \Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(6)) . '_' . $x . '_' . $y,
+                    'width' => $w,
+                    'height' => $h,
+                    'pos_x' => $x,
+                    'pos_y' => $y,
+                    'state' => Region::STATE_CREATED,
+                ]);
+
+                // Un job in coda per ogni regione: la griglia vede le celle subito e le immagini man mano che i job finiscono
+                try {
+                    GenerateRegionImagesJob::dispatch($region);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Accodamento job regione ' . $region->id . ' fallito: ' . $e->getMessage());
+                }
+                $created++;
+            }
+        }
+
+        // Nuove regioni su un pianeta completato lo riportano a CREATED
+        if ($created > 0 && $planet->state === Planet::STATE_COMPLETED) {
+            $planet->update(['state' => Planet::STATE_CREATED]);
+        }
+
+        return response()->json(['success' => true, 'created' => $created]);
+    }
+
+    /**
+     * Porta a 'completata' tutte le regioni del pianeta, solo se la griglia e' piena.
+     */
+    public function completeAll(Request $request)
+    {
+        $planet = Planet::query()->findOrFail($request->planet_id);
+
+        $w = (int) $planet->planet_region_width;
+        $h = (int) $planet->planet_region_height;
+        $total = $w * $h;
+        $regions = $planet->regions()->get();
+
+        if ($total <= 0 || $regions->count() < $total) {
+            return response()->json(['success' => false, 'message' => 'La griglia non e\' completa: mancano ancora regioni.'], 422);
+        }
+
+        $completed = 0;
+        $skipped = 0;
+        foreach ($regions as $region) {
+            if ($region->canComplete()) {
+                $region->update(['state' => Region::STATE_COMPLETED]);
+                $completed++;
+            } else {
+                $skipped++;
+            }
+        }
+
+        // Il pianeta diventa COMPLETED solo quando tutte le sue regioni lo sono
+        $allCompleted = $planet->regions()->where('state', '!=', Region::STATE_COMPLETED)->doesntExist();
+        $planet->update(['state' => $allCompleted ? Planet::STATE_COMPLETED : Planet::STATE_CREATED]);
+
+        return response()->json([
+            'success' => true,
+            'completed' => $completed,
+            'skipped' => $skipped,
+            'planet_state' => $planet->state,
+        ]);
     }
 
     /**
@@ -155,7 +285,7 @@ class RegionController extends Controller
         } else {
             $filename = $region->filename;
             $jsonContent = Storage::disk('regions')->get($region->id . '/' . $filename);
-            $json = json_decode($jsonContent, true);
+            $json = $this->hydrateMapEntries(json_decode($jsonContent, true) ?: []);
         }
 
         //Delete
@@ -175,6 +305,10 @@ class RegionController extends Controller
         Storage::disk('regions')->put($region->id . '/' . $filename, $jsonData);
 
         $region->update(['filename' => $filename]);
+
+        // Rigenera modified_image da original + mappa completa (l'immagine vista in "modifica mappa")
+        $this->rebuildModifiedImage($region, $json);
+
         return response()->json(['success' => true]);
 
     }
@@ -238,11 +372,8 @@ class RegionController extends Controller
         }
 
         $mapByKey = [];
-        foreach ($json as $item) {
-            if (!isset($item['i']) || !isset($item['j'])) {
-                continue;
-            }
-            $key = ((int) $item['i']) . '_' . ((int) $item['j']);
+        foreach ($this->hydrateMapEntries($json) as $item) {
+            $key = $item['i'] . '_' . $item['j'];
             $mapByKey[$key] = $item;
         }
 
@@ -283,31 +414,110 @@ class RegionController extends Controller
 
         $region->update(['filename' => $filename]);
 
-        if ($region->modified_image && Storage::disk('map_tile')->exists($region->id . '/' . $region->modified_image)) {
-            $manager = \Intervention\Image\ImageManager::usingDriver(\Intervention\Image\Drivers\Gd\Driver::class);
-            $modifiedImagePath = Storage::disk('map_tile')->path($region->id . '/' . $region->modified_image);
-            $canvas = $manager->decode($modifiedImagePath);
-            $tileSize = \App\Helper\Helper::TILE_SIZE;
+        // Rigenera modified_image da original + mappa completa (l'immagine vista in "modifica mappa")
+        $this->rebuildModifiedImage($region, $mapByKey);
 
-            foreach ($updates as $item) {
-                if (!isset($item['tile_i']) || !isset($item['tile_j']) || !isset($item['tile_id'])) {
-                    continue;
-                }
-                $tile_i = (int) $item['tile_i'];
-                $tile_j = (int) $item['tile_j'];
-                $tile_id = (int) $item['tile_id'];
-                $tile = $tilesById->get($tile_id);
-                if ($tile && Storage::disk('tile')->exists($tile->id . '.png')) {
-                    $tileImagePath = Storage::disk('tile')->path($tile->id . '.png');
-                    $tileImage = $manager->decode($tileImagePath);
-                    $tileImage->resize($tileSize, $tileSize);
-                    $canvas->insert($tileImage, $tile_j * $tileSize, $tile_i * $tileSize, 'top-left');
-                }
-            }
-            $canvas->save($modifiedImagePath);
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Salva come modified_image il PNG catturato dal canvas della pagina "Modifica mappa".
+     */
+    public function saveMapImage(Request $request)
+    {
+        $region = Region::query()->findOrFail($request->region_id);
+
+        $data = (string) $request->input('image', '');
+        if (preg_match('/^data:image\/png;base64,(.+)$/', $data, $m)) {
+            $data = $m[1];
+        }
+        $binary = base64_decode($data, true);
+        if ($binary === false || strlen($binary) === 0) {
+            return response()->json(['success' => false, 'msg' => 'Immagine non valida.'], 422);
+        }
+
+        if (!Storage::disk('map_tile')->exists((string) $region->id)) {
+            Storage::disk('map_tile')->makeDirectory((string) $region->id);
+        }
+
+        $filename = $region->modified_image ?: ('modified_' . time() . '_' . $region->id . '.png');
+        Storage::disk('map_tile')->put($region->id . '/' . $filename, $binary);
+        \App\Helper\Helper::flattenTransparentPng(Storage::disk('map_tile')->path($region->id . '/' . $filename));
+
+        if ($region->modified_image !== $filename) {
+            $region->update(['modified_image' => $filename]);
+        } else {
+            $region->touch(); // aggiorna updated_at: invalida il cache-buster della griglia
         }
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Normalizza le entry della mappa (gestisce anche il formato legacy 2D map[y][x]=tileId)
+     * e idrata il model Tile dove manca, cosi' editor e compositore le leggono correttamente.
+     */
+    private function hydrateMapEntries(array $map): array
+    {
+        $entries = Region::normalizeMap($map);
+
+        $tileIds = collect($entries)->pluck('tile_id')->filter()->unique()->values();
+        $tilesById = $tileIds->isNotEmpty()
+            ? Tile::query()->whereIn('id', $tileIds)->get()->keyBy('id')
+            : collect();
+
+        foreach ($entries as &$entry) {
+            if (!isset($entry['tile']) && !empty($entry['tile_id'])) {
+                $tile = $tilesById->get($entry['tile_id']);
+                if ($tile) {
+                    $entry['tile'] = $tile;
+                }
+            }
+            unset($entry['tile_id']);
+        }
+        unset($entry);
+
+        return $entries;
+    }
+
+    /**
+     * Rigenera modified_image partendo da original_image + mappa JSON completa.
+     * E' l'immagine composita vista dentro "Modifica mappa".
+     */
+    private function rebuildModifiedImage(Region $region, array $mapByKey): void
+    {
+        if (!$region->original_image || !Storage::disk('map_tile')->exists($region->id . '/' . $region->original_image)) {
+            return;
+        }
+
+        $manager = \Intervention\Image\ImageManager::usingDriver(\Intervention\Image\Drivers\Gd\Driver::class);
+        $modifiedFilename = $region->modified_image ?: ('modified_' . time() . '_' . $region->id . '.png');
+        $modifiedImagePath = Storage::disk('map_tile')->path($region->id . '/' . $modifiedFilename);
+        $canvas = $manager->decode(Storage::disk('map_tile')->path($region->id . '/' . $region->original_image));
+        $tileSize = \App\Helper\Helper::TILE_SIZE;
+
+        foreach ($mapByKey as $item) {
+            if (!isset($item['i']) || !isset($item['j'])) {
+                continue;
+            }
+            $tileData = $item['tile'] ?? null;
+            $tileId = is_object($tileData) ? $tileData->id : (is_array($tileData) ? ($tileData['id'] ?? null) : null);
+            if (!$tileId && isset($item['tile_id'])) {
+                $tileId = (int) $item['tile_id'];
+            }
+            if (!$tileId || !Storage::disk('tile')->exists($tileId . '.png')) {
+                continue;
+            }
+            $tileImage = $manager->decode(Storage::disk('tile')->path($tileId . '.png'));
+            $tileImage->resize($tileSize, $tileSize);
+            $canvas->insert($tileImage, ((int) $item['j']) * $tileSize, ((int) $item['i']) * $tileSize, 'top-left');
+        }
+        $canvas->save($modifiedImagePath);
+        \App\Helper\Helper::flattenTransparentPng($modifiedImagePath);
+
+        if ($region->modified_image !== $modifiedFilename) {
+            $region->update(['modified_image' => $modifiedFilename]);
+        }
     }
 
     public function generateImages(Request $request, string $id)
