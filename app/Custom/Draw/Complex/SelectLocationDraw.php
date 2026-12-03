@@ -33,6 +33,7 @@ class SelectLocationDraw
     private int $modalHeight = 400;
     private ?int $modalX = null;
     private ?int $modalY = null;
+    private bool $modalScrollable = false;
 
     public function __construct(string $uid, ?int $playerId = null)
     {
@@ -83,6 +84,14 @@ class SelectLocationDraw
         $this->modalY = $y;
     }
 
+    /**
+     * Se il contenuto della modal puo' essere scrollato (default: false).
+     */
+    public function setModalScrollable(bool $scrollable): void
+    {
+        $this->modalScrollable = $scrollable;
+    }
+
     public function setScreenSize(int $width, int $height): void
     {
         $this->screenWidth = $width;
@@ -118,6 +127,7 @@ class SelectLocationDraw
         }
         $modal->setRenderable(false); // Nascosta fino al click
         $modal->setClearContentOnClose(true); // Svuota il contenuto: ad ogni apertura e' pulita
+        $modal->setScrollable($this->modalScrollable); // Contenuto non scrollabile (default)
         $modal->build();
 
         // Pulsante che apre la modal
@@ -132,6 +142,11 @@ class SelectLocationDraw
 
         $jsOpenModal = file_get_contents(resource_path('js/function/modal/click_open_location_modal.blade.php'));
         $jsOpenModal = str_replace('__MODAL_UID__', $this->getModalUid(), $jsOpenModal);
+
+        // Renderer condiviso per gli item della modal (pseudo-include, come SidebarDraw)
+        $jsAddElementsToModal = file_get_contents(resource_path('js/function/modal/add_elements_to_modal.blade.php'));
+        $jsOpenModal = str_replace('// __INCLUDE_ADD_ELEMENTS_TO_MODAL__', $jsAddElementsToModal, $jsOpenModal);
+
         $jsOpenModal = Helper::setCommonJsCode($jsOpenModal, Str::random(20));
         $button->setOnClick($jsOpenModal);
         $button->build();

@@ -2,6 +2,15 @@
 
 window['__name__'] = function() {
     const modalUid = '__MODAL_UID__';
+    const viewportUid = modalUid + '_content_viewport';
+
+    // Renderer condiviso per gli items del contenuto (js/function/modal/add_elements_to_modal.blade.php)
+    // __INCLUDE_ADD_ELEMENTS_TO_MODAL__
+    const addElementsFunctionName = 'addElementsToModal_' + modalUid;
+    window[addElementsFunctionName] = window.__createAddElementsToModalRenderer(modalUid, 'Location');
+
+    if (!window.modalDynamicElements) window.modalDynamicElements = {};
+    window.modalDynamicElements[modalUid] = [];
 
     if (typeof AppData !== 'undefined') {
         if (!AppData.open_modals || typeof AppData.open_modals !== 'object') {
@@ -10,14 +19,38 @@ window['__name__'] = function() {
         AppData.open_modals[modalUid] = true;
     }
 
-    // Mostra la modal nella posizione in cui e' stata creata (accanto al pulsante).
+    // Ad ogni click la modal riparte vuota: distrugge i contenuti precedenti
+    const viewportObject = objects[viewportUid];
+    if (viewportObject && viewportObject.attributes && Array.isArray(viewportObject.attributes.scroll_child_uids)) {
+        viewportObject.attributes.scroll_child_uids.forEach(function(uid) {
+            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
+                shapes[uid].destroy();
+            }
+            delete shapes[uid];
+            delete objects[uid];
+        });
+
+        viewportObject.attributes.scroll_child_uids = [];
+        viewportObject.attributes.scroll_base_positions_x = {};
+        viewportObject.attributes.scroll_base_positions_y = {};
+        viewportObject.attributes.scroll_item_widths = {};
+        viewportObject.attributes.scroll_item_heights = {};
+        viewportObject.attributes.scroll_base_points = {};
+        viewportObject.attributes.scroll_initial_renderables = {};
+        viewportObject.attributes.scroll_content_left = viewportObject.attributes.scroll_viewport_left;
+        viewportObject.attributes.scroll_content_right = viewportObject.attributes.scroll_viewport_left;
+        viewportObject.attributes.scroll_content_top = viewportObject.attributes.scroll_viewport_top;
+        viewportObject.attributes.scroll_content_bottom = viewportObject.attributes.scroll_viewport_top;
+    }
+
+    // Mostra la modal nella posizione in cui e' stata creata (accanto al pulsante)
     const idsToShow = [
         modalUid + '_body',
         modalUid + '_header',
         modalUid + '_title',
         modalUid + '_close_button',
         modalUid + '_close_text',
-        modalUid + '_content_viewport',
+        viewportUid,
     ];
 
     idsToShow.forEach(function(uid) {
@@ -29,21 +62,21 @@ window['__name__'] = function() {
         }
     });
 
-    // Contenuto: ripristina la visibilita' iniziale dei figli del viewport
-    const viewportUid = modalUid + '_content_viewport';
-    const viewportObject = objects[viewportUid];
-    if (viewportObject && viewportObject.attributes && Array.isArray(viewportObject.attributes.scroll_child_uids)) {
-        const initialRenderables = (viewportObject.attributes.scroll_initial_renderables && typeof viewportObject.attributes.scroll_initial_renderables === 'object')
-            ? viewportObject.attributes.scroll_initial_renderables
-            : {};
-
-        viewportObject.attributes.scroll_child_uids.forEach(function(uid) {
-            const shouldShow = initialRenderables[uid] === undefined ? true : !!initialRenderables[uid];
-            if (shapes[uid]) {
-                shapes[uid].renderable = shouldShow;
-            }
-            if (objects[uid] && objects[uid].attributes) {
-                objects[uid].attributes.renderable = shouldShow;
+    // Richiede al backend gli items da disegnare (5 Text random):
+    // il renderer condiviso offsetta le coordinate sul viewport e registra lo scroll metadata.
+    if (typeof $ !== 'undefined' && window.BACK_URL) {
+        $.ajax({
+            url: window.BACK_URL + '/api/game/select_location_items',
+            type: 'POST',
+            dataType: 'json',
+            data: { modal_uid: modalUid },
+            success: function(res) {
+                if (res && res.success && Array.isArray(res.items)) {
+                    window[addElementsFunctionName](res.items);
+                }
+            },
+            error: function() {
+                console.error('select_location_items: errore nella richiesta API');
             }
         });
     }

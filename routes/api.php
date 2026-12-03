@@ -14,6 +14,7 @@ Route::post('/game/register', [App\Http\Controllers\Api\GameController::class, '
 Route::post('/game/clear_login', [App\Http\Controllers\Api\GameController::class, 'clearLogin'])->name('game.clear_login');
 Route::post('/game/home', [App\Http\Controllers\Api\GameController::class, 'home'])->name('game.home');
 Route::post('/game/get_draw_item', [App\Http\Controllers\Api\GameController::class, 'getDrawItem'])->name('game.get_draw_item');
+Route::post('/game/select_location_items', [App\Http\Controllers\Api\GameController::class, 'selectLocationItems'])->name('game.select_location_items');
 Route::post('/game/close', [App\Http\Controllers\Api\GameController::class, 'close'])->name('game.close');
 Route::post('/game/clear', [App\Http\Controllers\Api\GameController::class, 'clear'])->name('game.clear');
 

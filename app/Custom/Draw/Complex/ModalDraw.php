@@ -25,6 +25,7 @@ class ModalDraw
     private bool $autoCenter = true;
     private bool $renderable = true;
     private bool $clearContentOnClose = false;
+    private bool $scrollable = true;
 
     private ?int $playerId = null;
 
@@ -85,6 +86,15 @@ class ModalDraw
     public function setClearContentOnClose(bool $clearContentOnClose): void
     {
         $this->clearContentOnClose = $clearContentOnClose;
+    }
+
+    /**
+     * Se false, il content viewport non ha l'interazione di drag/scroll:
+     * la modal mostra i contenuti ma non puo' essere trascinata per scorrere.
+     */
+    public function setScrollable(bool $scrollable): void
+    {
+        $this->scrollable = $scrollable;
     }
 
     public function setBackgroundColor(int $color): void
@@ -298,9 +308,15 @@ class ModalDraw
         $contentViewport->addAttributes('scroll_content_bottom', $contentBottom ?? $contentY);
         $contentViewport->addAttributes('modal_uid', $uid);
 
-        $jsDrag = file_get_contents(resource_path('js/function/modal/drag_scroll_modal.blade.php'));
-        $jsDrag = str_replace('__MODAL_UID__', $uid, $jsDrag);
-        $jsDrag = Helper::setCommonJsCode($jsDrag, Str::random(20));
+        if ($this->scrollable) {
+            $jsDrag = file_get_contents(resource_path('js/function/modal/drag_scroll_modal.blade.php'));
+            $jsDrag = str_replace('__MODAL_UID__', $uid, $jsDrag);
+            $jsDrag = Helper::setCommonJsCode($jsDrag, Str::random(20));
+        } else {
+            // Modal non scrollabile ma cliccabile: il viewport cattura comunque il click
+            // (no-op) evitando che passi agli oggetti disegnati sotto la modal.
+            $jsDrag = "window['__modal_scroll_drag_' + '{$uid}'] = null;";
+        }
         $contentViewport->setInteractive(BasicDraw::INTERACTIVE_POINTER_DOWN, $jsDrag);
 
     }

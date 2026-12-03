@@ -56,6 +56,7 @@ use App\Models\ElementModifier;
 use App\Models\ElementHasPositionChimicalElement;
 use App\Models\ElementHasPositionRuleChimicalElement;
 use App\Custom\Draw\Primitive\Square;
+use App\Custom\Draw\Primitive\Text;
 use App\Custom\Draw\Complex\BarGeneDraw;
 use App\Custom\Draw\Primitive\MultiLine;
 use App\Custom\Manipulation\ObjectUpdate;
@@ -530,6 +531,31 @@ class GameController extends Controller
 
         return response()->json(['success' => true, 'items' => $items]);
 
+    }
+
+    /**
+     * Items da disegnare per la SelectLocationDraw.
+     * Ritorna 5 Text random con coordinate relative al viewport della modal
+     * (il JS le offsetta con scroll_viewport_left/top).
+     */
+    public function selectLocationItems(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $words = ['Locazione', 'Nodo', 'Porto', 'Citta', 'Foresta', 'Monte', 'Fiume', 'Pianura'];
+        $items = [];
+
+        for ($i = 0; $i < 5; $i++) {
+            $text = new Text('select_location_text_' . Str::random(8) . '_' . $i);
+            $text->setOrigin(rand(10, 480), rand(10, 270));
+            $text->setText($words[array_rand($words)] . ' ' . ($i + 1));
+            $text->setFontSize(rand(14, 26));
+            $text->setFontFamily(Helper::DEFAULT_FONT_FAMILY);
+            $text->setColor(rand(0, 0xFFFFFF));
+            $text->setRenderable(true);
+            $text->addAttributes('z_index', 20020);
+            $items[] = $text->buildJson();
+        }
+
+        return response()->json(['success' => true, 'items' => $items]);
     }
 
     public function close(Request $request)
