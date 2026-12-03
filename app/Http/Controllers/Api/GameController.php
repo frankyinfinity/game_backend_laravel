@@ -57,6 +57,10 @@ use App\Models\ElementHasPositionChimicalElement;
 use App\Models\ElementHasPositionRuleChimicalElement;
 use App\Custom\Draw\Primitive\Square;
 use App\Custom\Draw\Primitive\Text;
+use App\Custom\Draw\Complex\GridDraw;
+use App\Custom\Draw\Complex\TemplateGridDraw;
+use App\Models\Star;
+use App\Models\Planet;
 use App\Custom\Draw\Complex\BarGeneDraw;
 use App\Custom\Draw\Primitive\MultiLine;
 use App\Custom\Manipulation\ObjectUpdate;
@@ -535,27 +539,88 @@ class GameController extends Controller
 
     /**
      * Items da disegnare per la SelectLocationDraw.
-     * Ritorna 5 Text random con coordinate relative al viewport della modal
-     * (il JS le offsetta con scroll_viewport_left/top).
+     * GridDraw a sinistra: una riga per ogni stella che ha almeno un pianeta
+     * in stato COMPLETED (ultimo stato), con cerchio colorato + nome.
+     * Le coordinate dei draw items sono relative al viewport della modal
+     * (il renderer JS le offsetta con scroll_viewport_left/top).
      */
     public function selectLocationItems(Request $request): \Illuminate\Http\JsonResponse
     {
-        $words = ['Locazione', 'Nodo', 'Porto', 'Citta', 'Foresta', 'Monte', 'Fiume', 'Pianura'];
-        $items = [];
+        // Stelle con almeno un pianeta COMPLETED
+        $stars = Star::query()
+            ->whereHas('zones.zonePlanets.planet', function ($q) {
+                $q->where('state', Planet::STATE_COMPLETED);
+            })
+            ->get();
 
-        for ($i = 0; $i < 5; $i++) {
-            $text = new Text('select_location_text_' . Str::random(8) . '_' . $i);
-            $text->setOrigin(rand(10, 480), rand(10, 270));
-            $text->setText($words[array_rand($words)] . ' ' . ($i + 1));
-            $text->setFontSize(rand(14, 26));
-            $text->setFontFamily(Helper::DEFAULT_FONT_FAMILY);
-            $text->setColor(rand(0, 0xFFFFFF));
-            $text->setRenderable(true);
-            $text->addAttributes('z_index', 20020);
-            $items[] = $text->buildJson();
+        // Cerchio con il colore della stella (colonna star.rgb, formato "r,g,b")
+        $elementData = [];
+        foreach ($stars as $index => $star) {
+            $rgb = array_map('intval', explode(',', (string) $star->rgb));
+            $circleColor = count($rgb) === 3
+                ? (($rgb[0] << 16) | ($rgb[1] << 8) | $rgb[2])
+                : 0xF4B400;
+            $elementData[] = [
+                'id' => $star->id,
+                'name' => $star->name,
+                'circle_color' => $circleColor,
+            ];
         }
 
-        return response()->json(['success' => true, 'items' => $items]);
+        // Template della riga: container + cerchio colorato + nome della stella
+        $templateContainer = new Rectangle('sl_template_container');
+        $templateContainer->setColor(0xE8EEF4);
+        $templateContainer->setBorderColor(0x999999);
+        $templateContainer->setBorderRadius(6);
+        $templateContainer->addAttributes('use_cell_tooltip', false);
+
+        $templateCircle = new Circle('sl_template_circle');
+        $templateCircle->setOrigin(26, 25); // Cerchio centrato verticalmente nella riga
+        $templateCircle->setRadius(15);
+        $templateCircle->setColor(0xF4B400);
+        $templateCircle->addAttributes('use_cell_tooltip', false);
+
+        $templateText = new Text('sl_template_text');
+        $templateText->setText('{label}');
+        $templateText->setColor(0x000000);
+        $templateText->setFontSize(16);
+        $templateText->setFontFamily(Helper::DEFAULT_FONT_FAMILY);
+        $templateText->addAttributes('text_offset_x', 40); // Nome subito dopo il cerchio (bordo a cellX+41)
+        $templateText->addAttributes('text_center_y', true); // Centrato verticalmente nella riga
+        $templateText->addAttributes('use_cell_tooltip', false);
+
+        $templateGrid = new TemplateGridDraw('sl_stars_template');
+        $templateGrid->addTemplate($templateContainer);
+        $templateGrid->addTemplate($templateCircle);
+        $templateGrid->addTemplate($templateText);
+        $templateGrid->addTemplateWithMapping('{label}', 'name');
+
+        // Griglia a sinistra nella modal: ogni stella una riga compatta
+        $grid = new GridDraw('sl_stars_grid');
+        $grid->setOrigin(0, 0);
+        $grid->setSize(420, 520);
+        $grid->setElementsPerRow(1);
+        $grid->setElementHeight(50); // Riga singola: cerchio + nome sulla stessa linea
+        $grid->setElementSpacing(6);
+        $grid->setBaseZIndex(20030);
+        $grid->setElementData($elementData);
+        $grid->setTemplateGrid($templateGrid);
+        $grid->setOnClickJs('clickLocationStar');
+        $grid->build();
+
+        $items = [];
+        foreach ($grid->getDrawItems() as $item) {
+            $items[] = $item->buildJson();
+        }
+
+        // Handler click riga (file dedicato): per ora solo console.log di id e nome
+        $clickJs = file_get_contents(resource_path('js/function/modal/click_location_star.blade.php'));
+
+        return response()->json([
+            'success' => true,
+            'items' => $items,
+            'scroll_init_js' => $grid->getScrollInitJs() . "\n" . $clickJs,
+        ]);
     }
 
     public function close(Request $request)

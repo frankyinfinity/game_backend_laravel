@@ -3,6 +3,7 @@
 namespace App\Custom\Draw\Complex;
 
 use App\Custom\Draw\Primitive\BasicDraw;
+use App\Custom\Draw\Primitive\Circle;
 use App\Custom\Draw\Primitive\Image;
 use App\Custom\Draw\Primitive\Rectangle;
 use App\Custom\Draw\Primitive\Text;
@@ -30,6 +31,7 @@ class GridDraw
     private array $allElementUids = [];
     private array $templates = [];
     private array $elementData = [];
+    private ?int $elementHeightOverride = null;
     private array $placeholderMappings = [];
     private string $imageDisk = "entity_bodies";
     private ?string $onClickJs = null;
@@ -64,6 +66,15 @@ class GridDraw
     public function setElementData(array $data): void
     {
         $this->elementData = $data;
+    }
+
+    /**
+     * Altezza forzata delle celle (default: quadrata = elementWidth).
+     * Utile per righe singole compatte (es. lista cerchio+nome).
+     */
+    public function setElementHeight(int $height): void
+    {
+        $this->elementHeightOverride = $height;
     }
 
     public function setTemplates(array $templates): void
@@ -142,6 +153,9 @@ class GridDraw
         $elementHeight = $hasInfoButtonTemplate
             ? $elementWidth + 18 + $extraAddHeight
             : $elementWidth;
+        if ($this->elementHeightOverride !== null) {
+            $elementHeight = $this->elementHeightOverride;
+        }
 
         // Calculate total rows and content height
         $totalElements = count($this->elementData);
@@ -335,11 +349,40 @@ class GridDraw
                         $clonedElement->setCenterAnchor(true);
                     } elseif ($clonedElement instanceof Text) {
                         $textX = $hasSymbol ? 24 : 6;
-                        $clonedElement->setOrigin(
-                            (int) ($cellX + $margin + $textX),
-                            (int) ($cellY + $margin + $containerH - 19),
-                        );
-                        $clonedElement->setCenterAnchor(false);
+                        if (
+                            isset(
+                                $templateAttributes["text_offset_x"]
+                            )
+                        ) {
+                            $textX =
+                                (int) $templateAttributes[
+                                    "text_offset_x"
+                                ];
+                        }
+                        if (
+                            isset(
+                                $templateAttributes["text_center_y"]
+                            ) &&
+                            $templateAttributes["text_center_y"] === true
+                        ) {
+                            // Centrato in altezza ma con i caratteri che
+                            // iniziano a textX (niente centerAnchor su X)
+                            $fontSize =
+                                (int) ($clonedElement->buildJson()[
+                                    "fontSize"
+                                ] ?? 14);
+                            $clonedElement->setOrigin(
+                                (int) ($cellX + $margin + $textX),
+                                (int) ($cellY + ($elementHeight - $fontSize) / 2),
+                            );
+                            $clonedElement->setCenterAnchor(false);
+                        } else {
+                            $clonedElement->setOrigin(
+                                (int) ($cellX + $margin + $textX),
+                                (int) ($cellY + $margin + $containerH - 19),
+                            );
+                            $clonedElement->setCenterAnchor(false);
+                        }
                     } elseif ($clonedElement instanceof Rectangle) {
                         if (
                             ($templateAttributes["template_role"] ?? null) ===
@@ -472,6 +515,22 @@ class GridDraw
                             (int) ($cellY + $clonedElement->getOriginY()),
                         );
                     }
+                    // Override per-cella dal cellData: colore del cerchio e del testo
+                    if (
+                        $clonedElement instanceof Circle &&
+                        isset($cellData["circle_color"])
+                    ) {
+                        $clonedElement->setColor(
+                            (int) $cellData["circle_color"],
+                        );
+                    }
+                    if (
+                        $clonedElement instanceof Text &&
+                        isset($cellData["text_color"])
+                    ) {
+                        $clonedElement->setColor((int) $cellData["text_color"]);
+                    }
+
                     $clonedElement->setRenderable($this->renderable);
                     $clonedElement->addAttributes(
                         "z_index",

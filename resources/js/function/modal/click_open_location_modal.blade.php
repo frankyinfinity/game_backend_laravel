@@ -74,6 +74,14 @@ window['__name__'] = function() {
                 if (res && res.success && Array.isArray(res.items)) {
                     window[addElementsFunctionName](res.items);
                 }
+                // JS di scroll della griglia (definisce scroll_up/down_<uid>)
+                if (res && res.scroll_init_js) {
+                    try {
+                        (new Function(res.scroll_init_js))();
+                    } catch (e) {
+                        console.error('select_location_items: errore scroll_init_js', e);
+                    }
+                }
             },
             error: function() {
                 console.error('select_location_items: errore nella richiesta API');

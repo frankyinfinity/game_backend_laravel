@@ -53,6 +53,7 @@ class TestDrawCommand extends Command
         $selectLocation = new SelectLocationDraw('select_location', $eventPlayerId);
         $selectLocation->setOrigin(50, 50);
         $selectLocation->setModalOrigin(220, 50); // Subito a destra del pulsante
+        $selectLocation->setModalSize(1000, 650);
         $selectLocation->setScreenSize(1280, 720);
         $selectLocation->build();
 

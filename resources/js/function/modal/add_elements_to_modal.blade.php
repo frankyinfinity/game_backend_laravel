@@ -67,12 +67,13 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
             const y = contentY + (element.y || 0);
             const color = (element.color !== null && element.color !== undefined) ? element.color : 0x000000;
             const zIndex = (element.attributes && element.attributes.z_index) || 20020;
+            const baseAttributes = Object.assign({}, element.attributes || {}, { renderable: true, z_index: zIndex });
 
             let drawItem, itemWidth, itemHeight, shape;
 
             if (element.type === 'square') {
                 const size = element.size || 40;
-                drawItem = { uid: uid, type: 'square', x: x, y: y, size: size, color: color, attributes: { renderable: true, z_index: zIndex } };
+                drawItem = { uid: uid, type: 'square', x: x, y: y, size: size, color: color, attributes: baseAttributes };
                 itemWidth = itemHeight = size;
                 const square = new Square(drawItem);
                 square.build();
@@ -80,7 +81,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 shape = square.shape;
             } else if (element.type === 'circle') {
                 const radius = element.radius || 20;
-                drawItem = { uid: uid, type: 'circle', x: x, y: y, radius: radius, color: color, attributes: { renderable: true, z_index: zIndex } };
+                drawItem = { uid: uid, type: 'circle', x: x, y: y, radius: radius, color: color, attributes: baseAttributes };
                 itemWidth = itemHeight = radius * 2;
                 const circle = new Circle(drawItem);
                 circle.build();
@@ -88,7 +89,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 shape = circle.shape;
             } else if (element.type === 'text') {
                 const fontSize = element.fontSize || 16;
-                drawItem = { uid: uid, type: 'text', x: x, y: y, text: element.text || '', color: color, fontSize: fontSize, fontFamily: element.fontFamily || 'Arial', attributes: { renderable: true, z_index: zIndex } };
+                drawItem = { uid: uid, type: 'text', x: x, y: y, text: element.text || '', color: color, fontSize: fontSize, fontFamily: element.fontFamily || 'Arial', centerAnchor: !!element.centerAnchor, attributes: baseAttributes };
                 itemWidth = fontSize * 8;
                 itemHeight = fontSize + 10;
                 const textObj = new Text(drawItem);
@@ -98,7 +99,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
             } else if (element.type === 'rectangle') {
                 const width = element.width || 60;
                 const height = element.height || 40;
-                drawItem = { uid: uid, type: 'rectangle', x: x, y: y, width: width, height: height, color: color, attributes: { renderable: true, z_index: zIndex } };
+                drawItem = { uid: uid, type: 'rectangle', x: x, y: y, width: width, height: height, color: color, borderRadius: element.borderRadius || 0, borderColor: (element.borderColor !== null && element.borderColor !== undefined) ? element.borderColor : null, attributes: baseAttributes };
                 itemWidth = width;
                 itemHeight = height;
                 const rect = new Rectangle(drawItem);
@@ -109,7 +110,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 const width = element.width || 60;
                 const height = element.height || 40;
                 const borderRadius = element.border_radius || 10;
-                drawItem = { uid: uid, type: 'rounded_rectangle', x: x, y: y, width: width, height: height, color: color, border_radius: borderRadius, attributes: { renderable: true, z_index: zIndex } };
+                drawItem = { uid: uid, type: 'rounded_rectangle', x: x, y: y, width: width, height: height, color: color, border_radius: borderRadius, attributes: baseAttributes };
                 itemWidth = width;
                 itemHeight = height;
                 const g = new PIXI.Graphics();
@@ -125,7 +126,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 const height = element.height || 40;
                 const borderRadius = element.border_radius || 10;
                 const borderWidth = element.border_width || 2;
-                drawItem = { uid: uid, type: 'rounded_rectangle_outline', x: x, y: y, width: width, height: height, color: color, border_radius: borderRadius, border_width: borderWidth, attributes: { renderable: true, z_index: zIndex } };
+                drawItem = { uid: uid, type: 'rounded_rectangle_outline', x: x, y: y, width: width, height: height, color: color, border_radius: borderRadius, border_width: borderWidth, attributes: baseAttributes };
                 itemWidth = width;
                 itemHeight = height;
                 const g = new PIXI.Graphics();
@@ -155,7 +156,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                     }).catch(function(err) {
                         console.error(logPrefix, 'Sprite load error:', imageUrl, err);
                     });
-                    drawItem = { uid: uid, type: 'sprite', x: x, y: y, width: width, height: height, image_url: imageUrl, attributes: { renderable: true, z_index: zIndex } };
+                    drawItem = { uid: uid, type: 'sprite', x: x, y: y, width: width, height: height, image_url: imageUrl, attributes: baseAttributes };
                     objects[uid] = drawItem;
                     trackElement(uid, x, y, itemWidth, itemHeight);
                     return;
@@ -167,7 +168,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 g.renderable = true;
                 g.zIndex = zIndex;
                 renderLayer.addChild(g);
-                drawItem = { uid: uid, type: 'sprite', x: x, y: y, width: width, height: height, attributes: { renderable: true, z_index: zIndex } };
+                drawItem = { uid: uid, type: 'sprite', x: x, y: y, width: width, height: height, attributes: baseAttributes };
                 shape = g;
             } else {
                 console.warn(logPrefix, 'Unknown element type:', element.type);
