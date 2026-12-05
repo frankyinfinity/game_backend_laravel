@@ -23,6 +23,7 @@ class StarSystemDraw
     private int $height = 480;
     private array $drawItems = [];
     private array $planetConfigs = [];
+    private array $orbitRadii = [];
     private int $centerX;
     private int $centerY;
     private float $scale = 0;
@@ -38,6 +39,11 @@ class StarSystemDraw
         $this->uid = $uid;
         $this->centerX = (int) ($this->width / 2);
         $this->centerY = (int) ($this->height / 2) - 10;
+    }
+
+    public function getUid(): string
+    {
+        return $this->uid;
     }
 
     public function setSize(int $width, int $height): void
@@ -64,12 +70,12 @@ class StarSystemDraw
         }
         $this->scale = $maxTo > 0 ? $this->maxRadius / $maxTo : 0;
 
-        // Pannello dello stesso colore del viewport modal (0xF4F4F4):
-        // resta come container per i figli ma e' visivamente invisibile
+        // Pannello grigio leggermente piu' scuro del viewport modal (0xF4F4F4):
+        // resta come container per i figli
         $panel = new Rectangle($this->uid . '_panel');
         $panel->setOrigin(0, 0);
         $panel->setSize($this->width, $this->height);
-        $panel->setColor(0xF4F4F4);
+        $panel->setColor(0xD8D8D8);
         $panel->addAttributes('z_index', 20040);
         $panel->addAttributes('detail_group', 'sl_detail');
 
@@ -120,22 +126,35 @@ class StarSystemDraw
                 if ($orbitR <= 0) {
                     continue;
                 }
+                $this->orbitRadii[$orbitR] = true;
                 $phase = (M_PI * 2 * $i / max(1, $count)) + ((int) $zone->id * 0.7);
-                $speed = 0.25 + ($planetIndex % 3) * 0.12;
+                $speed = 0.3 + ($planetIndex % 3) * 0.15;
 
                 $px = $this->centerX + $orbitR * cos($phase);
                 $py = $this->centerY + $orbitR * sin($phase);
 
                 $planet = new Circle($this->uid . '_planet_' . $planetIndex);
                 $planet->setOrigin((int) round($px), (int) round($py));
-                $planet->setRadius(6);
+                $planet->setRadius(8);
                 $planet->setColor(self::PLANET_COLORS[$planetIndex % count(self::PLANET_COLORS)]);
                 $planet->addAttributes('z_index', 20045);
                 $planet->addAttributes('detail_group', 'sl_detail');
                 $children[] = $planet;
 
+                // Nome pianeta: segue il pianeta via animazione JS
+                $pname = new Text($this->uid . '_pname_' . $planetIndex);
+                $pname->setOrigin((int) round($px) + 10, (int) round($py) - 8);
+                $pname->setText((string) ($zp->planet->name ?? ''));
+                $pname->setColor(0x333333);
+                $pname->setFontSize(11);
+                $pname->setFontFamily(Helper::DEFAULT_FONT_FAMILY);
+                $pname->addAttributes('z_index', 20046);
+                $pname->addAttributes('detail_group', 'sl_detail');
+                $children[] = $pname;
+
                 $this->planetConfigs[] = [
                     'uid' => $planet->getUid(),
+                    'labelUid' => $pname->getUid(),
                     'orbitR' => $orbitR,
                     'speed' => $speed,
                     'phase' => $phase,
@@ -182,6 +201,14 @@ class StarSystemDraw
     public function getPlanetConfigs(): array
     {
         return $this->planetConfigs;
+    }
+
+    /**
+     * Raggi orbita univoci (per disegnare i cerchi di orbita).
+     */
+    public function getOrbitRadii(): array
+    {
+        return array_keys($this->orbitRadii);
     }
 
     public function getCenter(): array

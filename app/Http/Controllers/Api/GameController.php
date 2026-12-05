@@ -682,6 +682,8 @@ class GameController extends Controller
         $config = [
             'cx' => $center['x'],
             'cy' => $center['y'],
+            'panelUid' => $sys->getUid() . '_panel',
+            'orbits' => $sys->getOrbitRadii(),
             'planets' => $sys->getPlanetConfigs(),
         ];
         $animJs = file_get_contents(resource_path('js/function/modal/star_system_anim.blade.php'));

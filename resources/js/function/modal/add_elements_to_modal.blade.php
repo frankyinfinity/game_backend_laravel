@@ -43,7 +43,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
         if (!viewportObject.attributes.scroll_item_heights) viewportObject.attributes.scroll_item_heights = {};
         if (!viewportObject.attributes.scroll_initial_renderables) viewportObject.attributes.scroll_initial_renderables = {};
 
-        const trackElement = function(uid, x, y, w, h) {
+        const trackElement = function(uid, x, y, w, h, renderable) {
             if (viewportObject.attributes.scroll_child_uids.indexOf(uid) === -1) {
                 viewportObject.attributes.scroll_child_uids.push(uid);
             }
@@ -51,7 +51,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
             viewportObject.attributes.scroll_base_positions_y[uid] = y;
             viewportObject.attributes.scroll_item_widths[uid] = w;
             viewportObject.attributes.scroll_item_heights[uid] = h;
-            viewportObject.attributes.scroll_initial_renderables[uid] = true;
+            viewportObject.attributes.scroll_initial_renderables[uid] = renderable !== false;
 
             const itemRight = x + w;
             const itemBottom = y + h;
@@ -76,7 +76,9 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
             const y = contentY + (element.y || 0);
             const color = (element.color !== null && element.color !== undefined) ? element.color : 0x000000;
             const zIndex = (element.attributes && element.attributes.z_index) || 20020;
-            const baseAttributes = Object.assign({}, element.attributes || {}, { renderable: true, z_index: zIndex });
+            const itemRenderable = (element.attributes && element.attributes.renderable !== undefined)
+                ? !!element.attributes.renderable : true;
+            const baseAttributes = Object.assign({}, element.attributes || {}, { renderable: itemRenderable, z_index: zIndex });
 
             let drawItem, itemWidth, itemHeight, shape;
 
@@ -186,7 +188,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
 
             objects[uid] = drawItem;
             if (shape) {
-                shape.renderable = true;
+                shape.renderable = itemRenderable;
                 shapes[uid] = shape;
             }
 
@@ -196,7 +198,7 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
 
             // I figli non sono tracciati dallo scroll: sono attaccati al parent
             if (!isChild) {
-                trackElement(uid, x, y, itemWidth, itemHeight);
+                trackElement(uid, x, y, itemWidth, itemHeight, itemRenderable);
             }
         });
 
