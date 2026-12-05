@@ -61,8 +61,17 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
             if (viewportObject.attributes.scroll_content_bottom === undefined || itemBottom > viewportObject.attributes.scroll_content_bottom) viewportObject.attributes.scroll_content_bottom = itemBottom;
         };
 
+        // Uid che sono figli di un altro elemento (hanno relative_x/y)
+        const childUidSet = {};
+        const elementByUid = {};
+        elements.forEach(function(el) {
+            if (el && el.uid) elementByUid[el.uid] = el;
+            (el.children || []).forEach(function(c) { childUidSet[c] = true; });
+        });
+
         elements.forEach(function(element, index) {
             const uid = element.uid || (modalUid + '_custom_' + Date.now() + '_' + index);
+            const isChild = !!childUidSet[uid];
             const x = contentX + (element.x || 0);
             const y = contentY + (element.y || 0);
             const color = (element.color !== null && element.color !== undefined) ? element.color : 0x000000;
@@ -185,7 +194,32 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 window.modalDynamicElements[modalUid].push(uid);
             }
 
-            trackElement(uid, x, y, itemWidth, itemHeight);
+            // I figli non sono tracciati dallo scroll: sono attaccati al parent
+            if (!isChild) {
+                trackElement(uid, x, y, itemWidth, itemHeight);
+            }
+        });
+
+        // Second pass: attacca i figli ai parent usando le coordinate relative
+        elements.forEach(function(element) {
+            const children = element.children || [];
+            if (!children.length) return;
+            const parentShape = shapes[element.uid];
+            if (!parentShape || !parentShape.addChild) return;
+            children.forEach(function(childUid) {
+                const childShape = shapes[childUid];
+                if (!childShape) return;
+                if (childShape.parent) {
+                    childShape.parent.removeChild(childShape);
+                }
+                const childEl = elementByUid[childUid];
+                const rx = (childEl && childEl.relative_x !== null && childEl.relative_x !== undefined)
+                    ? childEl.relative_x : (childEl ? (childEl.x || 0) : 0);
+                const ry = (childEl && childEl.relative_y !== null && childEl.relative_y !== undefined)
+                    ? childEl.relative_y : (childEl ? (childEl.y || 0) : 0);
+                childShape.position.set(rx, ry);
+                parentShape.addChild(childShape);
+            });
         });
 
         if (typeof window.refreshAllModalViewportMasks === 'function') {

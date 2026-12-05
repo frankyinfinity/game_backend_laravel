@@ -59,6 +59,8 @@ use App\Custom\Draw\Primitive\Square;
 use App\Custom\Draw\Primitive\Text;
 use App\Custom\Draw\Complex\GridDraw;
 use App\Custom\Draw\Complex\TemplateGridDraw;
+use App\Custom\Draw\Complex\TabDraw;
+use App\Custom\Draw\Complex\StarSystemDraw;
 use App\Models\Star;
 use App\Models\Planet;
 use App\Custom\Draw\Complex\BarGeneDraw;
@@ -620,6 +622,75 @@ class GameController extends Controller
             'success' => true,
             'items' => $items,
             'scroll_init_js' => $grid->getScrollInitJs() . "\n" . $clickJs,
+        ]);
+    }
+
+    /**
+     * Dettaglio stella per la SelectLocationDraw: TabDraw (Pianeta attiva,
+     * Region, Luogo) nello spazio restante della modal + sistema stellare
+     * animato nella prima tab.
+     */
+    public function starDetail(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $starId = (int) $request->input('star_id');
+        $star = Star::with('zones.zonePlanets.planet')->find($starId);
+        if ($star === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Stella non trovata',
+            ], 404);
+        }
+
+        // TabDraw a destra della griglia stelle (griglia larga 420px)
+        $tabDraw = new TabDraw('sl_detail_tabs');
+        $tabDraw->setOrigin(430, 10);
+        $tabDraw->setSize(560, 560);
+        // baseZIndex-40 = z del pannello: deve essere > 20005 (viewport modal)
+        $tabDraw->setBaseZIndex(20060);
+
+        // Sistema stellare: pannello figlio della tab "Pianeta"
+        $sys = new StarSystemDraw('sl_detail_sys');
+        $sys->setSize(560, 520);
+        $panel = $sys->build($star);
+
+        $tabDraw->addTab('Pianeta', 'pianeta', [$panel]);
+        $tabDraw->addTab('Regione', 'region', []);
+        $tabDraw->addTab('Luogo', 'luogo', []);
+        $tabDraw->setPrimaryTab('pianeta'); // solo la prima attiva
+        $tabDraw->disableTab('region');     // bloccate: non cliccabili
+        $tabDraw->disableTab('luogo');
+        $tabDraw->build();
+
+        // La tab Pianeta e' pre-selezionata: mostra i suoi bordi attivi
+        foreach ($tabDraw->getDrawItems() as $item) {
+            $uid = $item->getUid();
+            if (strpos($uid, '_tab_border_') !== false && substr($uid, -7) === 'pianeta') {
+                $item->setRenderable(true);
+            }
+        }
+
+        $items = [];
+        foreach ($tabDraw->getDrawItems() as $item) {
+            $items[] = $item->buildJson();
+        }
+        foreach ($sys->getDrawItems() as $item) {
+            $items[] = $item->buildJson();
+        }
+
+        // JS animazione orbite dei pianeti
+        $center = $sys->getCenter();
+        $config = [
+            'cx' => $center['x'],
+            'cy' => $center['y'],
+            'planets' => $sys->getPlanetConfigs(),
+        ];
+        $animJs = file_get_contents(resource_path('js/function/modal/star_system_anim.blade.php'));
+        $animJs .= "\nwindow.startStarSystemAnimation(" . json_encode($config) . ");";
+
+        return response()->json([
+            'success' => true,
+            'items' => $items,
+            'init_js' => $animJs,
         ]);
     }
 

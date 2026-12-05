@@ -8,7 +8,10 @@ window['__name__'] = function() {
     // __INCLUDE_ADD_ELEMENTS_TO_MODAL__
     const addElementsFunctionName = 'addElementsToModal_' + modalUid;
     window[addElementsFunctionName] = window.__createAddElementsToModalRenderer(modalUid, 'Location');
+    window.__locationModalUid = modalUid;
 
+    // Uid disegnati in precedenza (per pulire il dettaglio stella sl_detail_*)
+    const prevDynamicUids = (window.modalDynamicElements && window.modalDynamicElements[modalUid]) || [];
     if (!window.modalDynamicElements) window.modalDynamicElements = {};
     window.modalDynamicElements[modalUid] = [];
 
@@ -42,6 +45,22 @@ window['__name__'] = function() {
         viewportObject.attributes.scroll_content_top = viewportObject.attributes.scroll_viewport_top;
         viewportObject.attributes.scroll_content_bottom = viewportObject.attributes.scroll_viewport_top;
     }
+
+    // Pulisce il dettaglio stella precedente (non fa parte dello scroll)
+    if (window.__slDetailRaf) {
+        cancelAnimationFrame(window.__slDetailRaf);
+        window.__slDetailRaf = null;
+    }
+    prevDynamicUids.forEach(function(uid) {
+        if (uid.indexOf('sl_detail_') !== 0) return;
+        try {
+            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
+                shapes[uid].destroy();
+            }
+        } catch (e) {}
+        delete shapes[uid];
+        delete objects[uid];
+    });
 
     // Mostra la modal nella posizione in cui e' stata creata (accanto al pulsante)
     const idsToShow = [
