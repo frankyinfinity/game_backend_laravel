@@ -17,6 +17,7 @@ Route::post('/game/get_draw_item', [App\Http\Controllers\Api\GameController::cla
 Route::post('/game/select_location_items', [App\Http\Controllers\Api\GameController::class, 'selectLocationItems'])->name('game.select_location_items');
 Route::post('/game/star_detail', [App\Http\Controllers\Api\GameController::class, 'starDetail'])->name('game.star_detail');
 Route::post('/game/planet_detail', [App\Http\Controllers\Api\GameController::class, 'planetDetail'])->name('game.planet_detail');
+Route::post('/game/planet_select', [App\Http\Controllers\Api\GameController::class, 'planetSelect'])->name('game.planet_select');
 Route::post('/game/close', [App\Http\Controllers\Api\GameController::class, 'close'])->name('game.close');
 Route::post('/game/clear', [App\Http\Controllers\Api\GameController::class, 'clear'])->name('game.clear');
 

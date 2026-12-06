@@ -21,15 +21,27 @@ window['clickLocationStar'] = function(cellUid) {
         return;
     }
 
-    // 1) Pulisci tutto il contenuto detail precedente (la griglia resta)
+    // 1) Pulisci TUTTO il contenuto a destra della griglia (la griglia resta)
     if (window.__slDetailRaf) {
         cancelAnimationFrame(window.__slDetailRaf);
         window.__slDetailRaf = null;
     }
+    // Strike dinamiche delle tab (non sono item tracciati: vanno distrutte a mano)
+    if (window.__slStrikes) {
+        Object.keys(window.__slStrikes).forEach(function(t) {
+            var g = window.__slStrikes[t];
+            try { if (g && g.destroy) g.destroy(); } catch (e) {}
+        });
+        window.__slStrikes = {};
+    }
+    // Reset stato tab: la nuova TabDraw riparte con Pianeta attiva
+    window.slTabLocked = { pianeta: false, region: true, luogo: true };
+    window.slActiveTab = 'pianeta';
     var dyn = (window.modalDynamicElements && window.modalDynamicElements[modalUid]) || [];
     for (var i = dyn.length - 1; i >= 0; i--) {
         var uid = dyn[i];
-        if (uid.indexOf('sl_detail_') !== 0 && uid.indexOf('pl_detail_') !== 0) continue;
+        // La griglia (celle + chrome) resta: cancella solo il contenuto a destra
+        if (uid.indexOf('sl_stars_grid') === 0) continue;
         try {
             if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
                 shapes[uid].destroy();
@@ -38,6 +50,28 @@ window['clickLocationStar'] = function(cellUid) {
         delete shapes[uid];
         delete objects[uid];
         dyn.splice(i, 1);
+    }
+
+    // 1b) Check verde sulla stella cliccata (sposta il check precedente)
+    if (window.__slStarCheck) {
+        try { window.__slStarCheck.destroy(); } catch (e) {}
+        window.__slStarCheck = null;
+    }
+    var cellShape = shapes[cellUid];
+    if (cellShape && typeof PIXI !== 'undefined' && typeof app !== 'undefined' && app.stage) {
+        var chk = new PIXI.Text('\u2713', {
+            fontSize: 20,
+            fill: 0x16A34A,
+            fontWeight: 'bold',
+            fontFamily: 'Arial'
+        });
+        chk.anchor.set(0.5);
+        chk.x = cellShape.x + (cellShape.width || 0) - 24;
+        chk.y = cellShape.y + (cellShape.height || 0) / 2;
+        chk.zIndex = 20350;
+        app.stage.addChild(chk);
+        if (app.stage.sortChildren) app.stage.sortChildren();
+        window.__slStarCheck = chk;
     }
 
     // 2) Richiedi il dettaglio stella (TabDraw + sistema stellare)

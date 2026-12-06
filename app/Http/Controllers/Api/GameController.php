@@ -747,7 +747,8 @@ class GameController extends Controller
         // Nome + informazioni (destra)
         $zone = $planet->zonePlanets->first()?->zone;
         $zoneName = $zone?->name ?? '—';
-        $habitableLabel = $zone?->habitable ? 'Sì' : 'No';
+        $isHabitable = (bool) ($zone?->habitable ?? false);
+        $habitableLabel = $isHabitable ? 'Sì' : 'No';
         $climateName = $planet->climate?->name ?? '—';
         $region = ($planet->planet_region_width ?? '?') . 'x' . ($planet->planet_region_height ?? '?');
         $description = \Illuminate\Support\Str::limit((string) ($planet->description ?? ''), 90);
@@ -769,6 +770,101 @@ class GameController extends Controller
             $text->setFontSize($line['size']);
             $text->setFontFamily(\App\Helper\Helper::DEFAULT_FONT_FAMILY);
             $text->addAttributes('z_index', $zBase + 2 + $i);
+            $items[] = $text->buildJson();
+        }
+
+        // Pulsante "Seleziona pianeta" solo se la zona e' abitabile
+        if ($isHabitable) {
+            $btn = new ButtonDraw('pl_detail_select');
+            $btn->setOrigin(795, 558);
+            $btn->setSize(175, 36);
+            $btn->setString('Seleziona pianeta');
+            $btn->setColorButton(0x2563EB);
+            $btn->setColorString(0xFFFFFF);
+            $btn->setTextFontSize(13);
+            $btn->setOnClick("window['selectPlanet'](" . $planetId . ");");
+            $btn->build();
+            foreach ($btn->getDrawItems() as $btnItem) {
+                $btnItem->addAttributes('z_index', $zBase + 10);
+                $items[] = $btnItem->buildJson();
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'items' => $items,
+            'habitable' => $isHabitable,
+            'planet_id' => $planetId,
+            'init_js' => file_get_contents(resource_path('js/function/modal/select_planet.blade.php')),
+        ]);
+    }
+
+    /**
+     * Contenuto tab Luogo dopo la selezione pianeta (placeholder: testo).
+     */
+    public function planetSelect(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $planetId = (int) $request->input('planet_id');
+        $planet = Planet::with('climate', 'zonePlanets.zone')->find($planetId);
+        if ($planet === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pianeta non trovato',
+            ], 404);
+        }
+
+        $items = [];
+        $zBase = 20080;
+
+        // Card "cosa hai selezionato" (stesso stile della card pianeta)
+        $box = new Rectangle('pl_sel_box');
+        $box->setOrigin(440, 60);
+        $box->setSize(540, 130);
+        $box->setColor(0xFFFFFF);
+        $box->setBorderColor(0xCCCCCC);
+        $box->setThickness(1);
+        $box->setBorderRadius(8);
+        $box->addAttributes('z_index', $zBase);
+        $box->addAttributes('tab_uid', 'region');
+        $items[] = $box->buildJson();
+
+        // Cerchio pianeta colorato (sinistra)
+        $planetColor = 0x888888;
+        if (!empty($planet->rgb)) {
+            $rgbParts = array_map('intval', explode(',', (string) $planet->rgb));
+            if (count($rgbParts) === 3) {
+                $planetColor = ($rgbParts[0] << 16) | ($rgbParts[1] << 8) | $rgbParts[2];
+            }
+        }
+        $planetCircle = new Circle('pl_sel_planet');
+        $planetCircle->setOrigin(485, 125);
+        $planetCircle->setRadius(22);
+        $planetCircle->setColor($planetColor);
+        $planetCircle->addAttributes('z_index', $zBase + 1);
+        $planetCircle->addAttributes('tab_uid', 'region');
+        $items[] = $planetCircle->buildJson();
+
+        // Testi (destra)
+        $zone = $planet->zonePlanets->first()?->zone;
+        $climate = $planet->climate?->name ?? '—';
+        $habitableLabel = $zone?->habitable ? 'Sì' : 'No';
+
+        $lines = [
+            ['text' => 'Pianeta selezionato', 'y' => 88, 'size' => 10, 'color' => 0x777777],
+            ['text' => (string) $planet->name, 'y' => 110, 'size' => 16, 'color' => 0x111827],
+            ['text' => 'Zona: ' . ($zone?->name ?? '—'), 'y' => 132, 'size' => 11, 'color' => 0x444444],
+            ['text' => 'Clima: ' . $climate . '  ·  Abitabile: ' . $habitableLabel, 'y' => 150, 'size' => 11, 'color' => 0x444444],
+        ];
+
+        foreach ($lines as $i => $line) {
+            $text = new Text('pl_sel_text_' . $i);
+            $text->setOrigin(525, $line['y']);
+            $text->setText($line['text']);
+            $text->setColor($line['color']);
+            $text->setFontSize($line['size']);
+            $text->setFontFamily(\App\Helper\Helper::DEFAULT_FONT_FAMILY);
+            $text->addAttributes('z_index', $zBase + 2 + $i);
+            $text->addAttributes('tab_uid', 'region');
             $items[] = $text->buildJson();
         }
 

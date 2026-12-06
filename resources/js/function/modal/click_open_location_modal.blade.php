@@ -46,6 +46,12 @@ window['__name__'] = function() {
         viewportObject.attributes.scroll_content_bottom = viewportObject.attributes.scroll_viewport_top;
     }
 
+    // Pulisce il check stella precedente
+    if (window.__slStarCheck) {
+        try { window.__slStarCheck.destroy(); } catch (e) {}
+        window.__slStarCheck = null;
+    }
+
     // Pulisce il dettaglio stella precedente (non fa parte dello scroll)
     if (window.__slDetailRaf) {
         cancelAnimationFrame(window.__slDetailRaf);
