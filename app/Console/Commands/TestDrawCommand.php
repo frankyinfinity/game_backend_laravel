@@ -52,8 +52,8 @@ class TestDrawCommand extends Command
         // SelectLocationDraw: pulsante 'Locazione' che apre una modaldraw vuota ad ogni click
         $selectLocation = new SelectLocationDraw('select_location', $eventPlayerId);
         $selectLocation->setOrigin(50, 50);
-        $selectLocation->setModalOrigin(220, 50); // Subito a destra del pulsante
-        $selectLocation->setModalSize(1000, 650);
+        $selectLocation->setModalOrigin(220, 10); // Subito a destra del pulsante
+        $selectLocation->setModalSize(1000, 700);
         $selectLocation->setScreenSize(1280, 720);
         $selectLocation->build();
 

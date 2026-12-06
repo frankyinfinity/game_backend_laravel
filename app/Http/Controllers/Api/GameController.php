@@ -644,13 +644,14 @@ class GameController extends Controller
         // TabDraw a destra della griglia stelle (griglia larga 420px)
         $tabDraw = new TabDraw('sl_detail_tabs');
         $tabDraw->setOrigin(430, 10);
-        $tabDraw->setSize(560, 560);
+        $tabDraw->setSize(560, 590);
         // baseZIndex-40 = z del pannello: deve essere > 20005 (viewport modal)
         $tabDraw->setBaseZIndex(20060);
 
         // Sistema stellare: pannello figlio della tab "Pianeta"
+        // (altezza ridotta: sotto c'e' spazio per il container info pianeta)
         $sys = new StarSystemDraw('sl_detail_sys');
-        $sys->setSize(560, 520);
+        $sys->setSize(560, 420);
         $panel = $sys->build($star);
 
         $tabDraw->addTab('Pianeta', 'pianeta', [$panel]);
@@ -687,12 +688,86 @@ class GameController extends Controller
             'planets' => $sys->getPlanetConfigs(),
         ];
         $animJs = file_get_contents(resource_path('js/function/modal/star_system_anim.blade.php'));
+        // Handler click pianeta (container info sotto il sistema)
+        $animJs .= "\n" . file_get_contents(resource_path('js/function/modal/click_planet_detail.blade.php'));
         $animJs .= "\nwindow.startStarSystemAnimation(" . json_encode($config) . ");";
 
         return response()->json([
             'success' => true,
             'items' => $items,
             'init_js' => $animJs,
+        ]);
+    }
+
+    /**
+     * Dettaglio pianeta: container sotto il sistema stellare con cerchio
+     * colorato a sinistra e nome + informazioni a destra.
+     */
+    public function planetDetail(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $planetId = (int) $request->input('planet_id');
+        $planet = Planet::with('climate', 'zonePlanets.zone')->find($planetId);
+        if ($planet === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pianeta non trovato',
+            ], 404);
+        }
+
+        $items = [];
+        $zBase = 20070;
+
+        // Container info (sotto il sistema stellare, dentro la tab Pianeta)
+        $box = new Rectangle('pl_detail_box');
+        $box->setOrigin(430, 478);
+        $box->setSize(560, 118);
+        $box->setColor(0xFFFFFF);
+        $box->setBorderColor(0xCCCCCC);
+        $box->setThickness(1);
+        $box->setBorderRadius(8);
+        $box->addAttributes('z_index', $zBase);
+        $items[] = $box->buildJson();
+
+        // Cerchio pianeta colorato (sinistra)
+        $palette = [0x58A6FF, 0xFF8A65, 0xBA68C8, 0x4DD0E1, 0xFFD54F, 0xA1887F, 0x81C784];
+        $planetCircle = new Circle('pl_detail_planet');
+        $planetCircle->setOrigin(472, 537);
+        $planetCircle->setRadius(24);
+        $planetCircle->setColor($palette[$planetId % count($palette)]);
+        $planetCircle->addAttributes('z_index', $zBase + 1);
+        $items[] = $planetCircle->buildJson();
+
+        // Nome + informazioni (destra)
+        $zone = $planet->zonePlanets->first()?->zone;
+        $zoneName = $zone?->name ?? '—';
+        $habitableLabel = $zone?->habitable ? 'Sì' : 'No';
+        $climateName = $planet->climate?->name ?? '—';
+        $region = ($planet->planet_region_width ?? '?') . 'x' . ($planet->planet_region_height ?? '?');
+        $description = \Illuminate\Support\Str::limit((string) ($planet->description ?? ''), 90);
+
+        $lines = [
+            ['text' => (string) $planet->name, 'y' => 502, 'size' => 15, 'color' => 0x111827],
+            ['text' => 'Zona: ' . $zoneName, 'y' => 524, 'size' => 11, 'color' => 0x444444],
+            ['text' => 'Clima: ' . $climateName, 'y' => 542, 'size' => 11, 'color' => 0x444444],
+            ['text' => 'Regione: ' . $region, 'y' => 558, 'size' => 11, 'color' => 0x444444],
+            ['text' => 'Abitabile: ' . $habitableLabel, 'y' => 576, 'size' => 11, 'color' => 0x444444],
+            ['text' => $description, 'y' => 592, 'size' => 10, 'color' => 0x777777],
+        ];
+
+        foreach ($lines as $i => $line) {
+            $text = new Text('pl_detail_text_' . $i);
+            $text->setOrigin(520, $line['y']);
+            $text->setText($line['text']);
+            $text->setColor($line['color']);
+            $text->setFontSize($line['size']);
+            $text->setFontFamily(\App\Helper\Helper::DEFAULT_FONT_FAMILY);
+            $text->addAttributes('z_index', $zBase + 2 + $i);
+            $items[] = $text->buildJson();
+        }
+
+        return response()->json([
+            'success' => true,
+            'items' => $items,
         ]);
     }
 

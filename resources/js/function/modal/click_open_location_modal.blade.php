@@ -52,7 +52,7 @@ window['__name__'] = function() {
         window.__slDetailRaf = null;
     }
     prevDynamicUids.forEach(function(uid) {
-        if (uid.indexOf('sl_detail_') !== 0) return;
+        if (uid.indexOf('sl_detail_') !== 0 && uid.indexOf('pl_detail_') !== 0) return;
         try {
             if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
                 shapes[uid].destroy();

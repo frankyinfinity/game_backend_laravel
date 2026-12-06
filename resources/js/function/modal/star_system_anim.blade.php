@@ -18,12 +18,54 @@ window.startStarSystemAnimation = function(config) {
             var i = panel.children.indexOf(s);
             if (i > -1 && i < insertIdx) insertIdx = i;
         });
+        // Mappa orbita -> pianeta (per click sull'anello)
+        var orbitPlanet = {};
+        (config.planets || []).forEach(function(p) {
+            orbitPlanet[p.orbitR] = p;
+        });
         (config.orbits || []).forEach(function(r) {
             var g = new PIXI.Graphics();
+            // Zona cliccabile: anello pieno attorno all'orbita (banda 24px)
+            g.beginFill(0x000000, 0.05);
+            g.drawCircle(config.cx, config.cy, r + 12);
+            g.beginHole();
+            g.drawCircle(config.cx, config.cy, Math.max(1, r - 12));
+            g.endHole();
+            g.endFill();
+            // Bordo visibile sottile
             g.lineStyle(1, 0x000000, 0.55);
             g.drawCircle(config.cx, config.cy, r);
+            // Click sull'anello: apre la card del pianeta su quell'orbita
+            var p = orbitPlanet[r];
+            if (p && typeof window.clickPlanetDetail === 'function') {
+                g.eventMode = 'static';
+                g.cursor = 'pointer';
+                g.on('pointerdown', function() {
+                    window.clickPlanetDetail({
+                        uid: p.uid,
+                        attributes: { cell_data: JSON.stringify({ planet_id: p.planet_id }) }
+                    });
+                });
+            }
             panel.addChildAt(g, insertIdx);
             insertIdx++;
+        });
+
+        // Pianeti: hitArea ampia + click diretto (non dipende dagli interactives PHP)
+        (config.planets || []).forEach(function(p) {
+            var s = shapes[p.uid];
+            if (!s) return;
+            s.hitArea = new PIXI.Circle(0, 0, 14);
+            s.eventMode = 'static';
+            s.cursor = 'pointer';
+            s.on('pointerdown', function() {
+                if (typeof window.clickPlanetDetail === 'function') {
+                    window.clickPlanetDetail({
+                        uid: p.uid,
+                        attributes: { cell_data: JSON.stringify({ planet_id: p.planet_id }) }
+                    });
+                }
+            });
         });
     }
 

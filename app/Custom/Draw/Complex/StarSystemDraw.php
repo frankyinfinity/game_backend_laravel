@@ -27,7 +27,7 @@ class StarSystemDraw
     private int $centerX;
     private int $centerY;
     private float $scale = 0;
-    private int $maxRadius = 230;
+    private int $maxRadius = 180;
 
     private const PLANET_COLORS = [
         0x58A6FF, 0xFF8A65, 0xBA68C8, 0x4DD0E1,
@@ -136,9 +136,14 @@ class StarSystemDraw
                 $planet = new Circle($this->uid . '_planet_' . $planetIndex);
                 $planet->setOrigin((int) round($px), (int) round($py));
                 $planet->setRadius(8);
-                $planet->setColor(self::PLANET_COLORS[$planetIndex % count(self::PLANET_COLORS)]);
+                // Colore coerente con la card dettaglio (stesso planet_id)
+                $planet->setColor(self::PLANET_COLORS[((int) $zp->planet_id) % count(self::PLANET_COLORS)]);
                 $planet->addAttributes('z_index', 20045);
                 $planet->addAttributes('detail_group', 'sl_detail');
+                $planet->addAttributes('cell_data', json_encode([
+                    'planet_id' => (int) $zp->planet_id,
+                    'star_id' => (int) $star->id,
+                ]));
                 $children[] = $planet;
 
                 // Nome pianeta: segue il pianeta via animazione JS
@@ -155,6 +160,7 @@ class StarSystemDraw
                 $this->planetConfigs[] = [
                     'uid' => $planet->getUid(),
                     'labelUid' => $pname->getUid(),
+                    'planet_id' => (int) $zp->planet_id,
                     'orbitR' => $orbitR,
                     'speed' => $speed,
                     'phase' => $phase,

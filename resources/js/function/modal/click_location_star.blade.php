@@ -29,7 +29,7 @@ window['clickLocationStar'] = function(cellUid) {
     var dyn = (window.modalDynamicElements && window.modalDynamicElements[modalUid]) || [];
     for (var i = dyn.length - 1; i >= 0; i--) {
         var uid = dyn[i];
-        if (uid.indexOf('sl_detail_') !== 0) continue;
+        if (uid.indexOf('sl_detail_') !== 0 && uid.indexOf('pl_detail_') !== 0) continue;
         try {
             if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
                 shapes[uid].destroy();
