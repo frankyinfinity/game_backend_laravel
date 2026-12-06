@@ -29,6 +29,19 @@
                     </div>
                 </div>
                 <div class="col-12">
+                    <label for="rgb">Colore</label>
+                    <div class="input-group mb-3">
+                        <div class="input-group-prepend">
+                            <span class="input-group-text"><i class="fas fa-palette"></i></span>
+                        </div>
+                        <input type="color" id="rgb_picker" class="form-control" value="#ffdd44" style="padding:0.15rem;height:calc(1.5em + 0.5rem + 2px)">
+                        <input type="hidden" id="rgb" name="rgb" value="255,221,68">
+                        <div class="input-group-append">
+                            <span class="input-group-text" id="rgb_value">255,221,68</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12">
                     <div class="row">
                         <div class="col-3">
                             <button type="submit" class="btn btn-primary btn-block btn-sm"><i class="fa fa-save"></i> Salva</button>
@@ -48,10 +61,18 @@
 
 @section('js')
     <script> 
+        function hexToRgbStr(hex) {
+            var r = parseInt(hex.substr(1, 2), 16);
+            var g = parseInt(hex.substr(3, 2), 16);
+            var b = parseInt(hex.substr(5, 2), 16);
+            return r + ',' + g + ',' + b;
+        }
         $(document).ready(function () {
-
-            
-
+            $('#rgb_picker').on('input', function () {
+                var rgb = hexToRgbStr($(this).val());
+                $('#rgb').val(rgb);
+                $('#rgb_value').text(rgb);
+            });
         });
     </script>
 @stop

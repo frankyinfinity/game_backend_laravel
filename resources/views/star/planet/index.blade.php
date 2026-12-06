@@ -136,7 +136,7 @@
                     var angle = (Math.PI * 2 * i / planets.length) + (z.id * 0.7);
                     var px = SP_CX + rr * Math.cos(angle);
                     var py = SP_CY + rr * Math.sin(angle);
-                    var col = palette[colorIdx % palette.length];
+                    var col = (zp.planet && zp.planet.rgb) ? zp.planet.rgb : palette[colorIdx % palette.length];
                     var pname = (zp.planet && zp.planet.name) ? zp.planet.name : ('Pianeta #' + zp.planet_id);
                     svg += '<circle cx="' + px + '" cy="' + py + '" r="' + SP_PLANET_R + '" fill="rgb(' + col + ')" stroke="#fff" stroke-width="1.5">' +
                         '<title>' + esc(pname) + ' - ' + esc(z.name) + ' (r=' + zp.radius + ')</title></circle>';
@@ -165,7 +165,7 @@
 
             var html = '';
             items.forEach(function (it, i) {
-                var col = palette[i % palette.length];
+                var col = (it.zp.planet && it.zp.planet.rgb) ? it.zp.planet.rgb : palette[i % palette.length];
                 var pname = (it.zp.planet && it.zp.planet.name) ? it.zp.planet.name : ('Pianeta #' + it.zp.planet_id);
                 var completed = it.zp.planet && Number(it.zp.planet.state) === 2;
                 var pstate = '<span class="badge badge-' + (completed ? 'success' : 'secondary') + ' mr-1">' +

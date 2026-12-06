@@ -7,6 +7,7 @@ use App\Custom\Draw\Primitive\Circle;
 use App\Custom\Draw\Primitive\Rectangle;
 use App\Custom\Draw\Primitive\Text;
 use App\Helper\Helper;
+use App\Models\Planet;
 use App\Models\Star;
 
 /**
@@ -117,7 +118,10 @@ class StarSystemDraw
         // Pianeti in orbita (posizione iniziale distribuita)
         $planetIndex = 0;
         foreach ($zones->sortBy('from') as $zone) {
-            $planets = $zone->zonePlanets;
+            // Solo pianeti completati (stato finale)
+            $planets = $zone->zonePlanets
+                ->filter(fn($zp) => (int) ($zp->planet->state ?? 0) === Planet::STATE_COMPLETED)
+                ->values();
             $count = $planets->count();
             foreach ($planets as $i => $zp) {
                 $orbitR = (int) round(((int) $zp->radius) * $this->scale);
@@ -136,8 +140,11 @@ class StarSystemDraw
                 $planet = new Circle($this->uid . '_planet_' . $planetIndex);
                 $planet->setOrigin((int) round($px), (int) round($py));
                 $planet->setRadius(8);
-                // Colore coerente con la card dettaglio (stesso planet_id)
-                $planet->setColor(self::PLANET_COLORS[((int) $zp->planet_id) % count(self::PLANET_COLORS)]);
+                // Colore dal campo rgb del pianeta (fallback palette)
+                $planetColor = !empty($zp->planet->rgb)
+                    ? $this->rgbToInt($zp->planet->rgb)
+                    : self::PLANET_COLORS[((int) $zp->planet_id) % count(self::PLANET_COLORS)];
+                $planet->setColor($planetColor);
                 $planet->addAttributes('z_index', 20045);
                 $planet->addAttributes('detail_group', 'sl_detail');
                 $planet->addAttributes('cell_data', json_encode([

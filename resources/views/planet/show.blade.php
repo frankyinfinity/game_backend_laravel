@@ -44,6 +44,13 @@
                         </div>
                     </div>
                     <div class="col-12">
+                        <label>Colore</label>
+                        <div class="mb-3 d-flex align-items-center">
+                            <span style="display:inline-block;width:28px;height:28px;border-radius:6px;border:1px solid #999;background:{{ $planet->rgb ? 'rgb(' . $planet->rgb . ')' : '#cccccc' }}"></span>
+                            <span class="ml-2 text-muted">{{ $planet->rgb ?? '—' }}</span>
+                        </div>
+                    </div>
+                    <div class="col-12">
                         <label for="description">Descrizione</label>
                         <div class="form-group">
                             <textarea class="form-control" rows="4" id="description" name="description" disabled>{{$planet->description}}</textarea>

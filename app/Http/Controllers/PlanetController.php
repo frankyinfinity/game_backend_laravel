@@ -40,6 +40,7 @@ class PlanetController extends Controller
         Planet::query()->create([
             "name" => $request->name,
             "description" => $request->description,
+            "rgb" => $request->rgb,
         ]);
 
         return redirect(route('planets.index'));
@@ -102,6 +103,7 @@ class PlanetController extends Controller
         $fields = [
             "name" => $request->name,
             "description" => $request->description,
+            "rgb" => $request->rgb,
         ];
 
         // Impostazioni regione: aggiornate solo se presenti nella richiesta

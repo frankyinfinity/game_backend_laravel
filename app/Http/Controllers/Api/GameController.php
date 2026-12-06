@@ -728,12 +728,19 @@ class GameController extends Controller
         $box->addAttributes('z_index', $zBase);
         $items[] = $box->buildJson();
 
-        // Cerchio pianeta colorato (sinistra)
+        // Cerchio pianeta colorato (sinistra): rgb del pianeta o palette
         $palette = [0x58A6FF, 0xFF8A65, 0xBA68C8, 0x4DD0E1, 0xFFD54F, 0xA1887F, 0x81C784];
+        $planetColor = $palette[$planetId % count($palette)];
+        if (!empty($planet->rgb)) {
+            $rgbParts = array_map('intval', explode(',', (string) $planet->rgb));
+            if (count($rgbParts) === 3) {
+                $planetColor = ($rgbParts[0] << 16) | ($rgbParts[1] << 8) | $rgbParts[2];
+            }
+        }
         $planetCircle = new Circle('pl_detail_planet');
         $planetCircle->setOrigin(472, 537);
         $planetCircle->setRadius(24);
-        $planetCircle->setColor($palette[$planetId % count($palette)]);
+        $planetCircle->setColor($planetColor);
         $planetCircle->addAttributes('z_index', $zBase + 1);
         $items[] = $planetCircle->buildJson();
 
