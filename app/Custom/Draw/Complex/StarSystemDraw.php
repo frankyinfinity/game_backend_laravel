@@ -29,6 +29,7 @@ class StarSystemDraw
     private int $centerY;
     private float $scale = 0;
     private int $maxRadius = 180;
+    private int $selectedPlanetId = 0;
 
     private const PLANET_COLORS = [
         0x58A6FF, 0xFF8A65, 0xBA68C8, 0x4DD0E1,
@@ -45,6 +46,11 @@ class StarSystemDraw
     public function getUid(): string
     {
         return $this->uid;
+    }
+
+    public function setSelectedPlanetId(int $planetId): void
+    {
+        $this->selectedPlanetId = $planetId;
     }
 
     public function setSize(int $width, int $height): void
@@ -168,6 +174,7 @@ class StarSystemDraw
                     'uid' => $planet->getUid(),
                     'labelUid' => $pname->getUid(),
                     'planet_id' => (int) $zp->planet_id,
+                    'selected' => ((int) $zp->planet_id === $this->selectedPlanetId),
                     'orbitR' => $orbitR,
                     'speed' => $speed,
                     'phase' => $phase,

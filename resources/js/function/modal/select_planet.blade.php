@@ -97,6 +97,71 @@ window.slSetTabState = function(tabUid, locked) {
     window.slApplyTabVisual();
 };
 
+// Torna indietro dalla tab Regione: blocca Regione, sblocca Pianeta,
+// ridisegna StarSystemDraw via API con il pianeta selezionato evidenziato.
+window.goBackPlanet = function(starId, planetId) {
+    if (!starId) return;
+    console.log('[Location] goBackPlanet -> star:', starId, 'planet:', planetId);
+
+    window.slSetTabState('region', true);
+    window.slSetTabState('pianeta', false);
+
+    // La card della tab Regione sparisce
+    var dyn = (window.modalDynamicElements && window.modalDynamicElements[window.__locationModalUid]) || [];
+    for (var i = dyn.length - 1; i >= 0; i--) {
+        var uid = dyn[i];
+        if (uid.indexOf('pl_sel_') !== 0) continue;
+        try {
+            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
+                shapes[uid].destroy();
+            }
+        } catch (e) {}
+        delete shapes[uid];
+        delete objects[uid];
+        dyn.splice(i, 1);
+    }
+
+    window.slSwitchTab('pianeta');
+
+    // Ridisegna il sistema stellare (con evidenziazione pianeta)
+    if (typeof $ === 'undefined' || !window.BACK_URL) return;
+    $.ajax({
+        url: window.BACK_URL + '/api/game/star_detail',
+        type: 'POST',
+        dataType: 'json',
+        data: { star_id: starId, planet_id: planetId || 0 },
+        success: function(res) {
+            if (!res || !res.success || !Array.isArray(res.items)) {
+                console.error('[Location] star_detail: risposta non valida', res);
+                return;
+            }
+            var modalUid = window.__locationModalUid;
+            var fnName = 'addElementsToModal_' + modalUid;
+            if (typeof window[fnName] === 'function') {
+                window[fnName](res.items);
+            }
+            if (res.init_js) {
+                try {
+                    (new Function(res.init_js))();
+                } catch (e) {
+                    console.error('[Location] init_js errore', e);
+                }
+            }
+        },
+        error: function(xhr) {
+            console.error('[Location] star_detail errore', xhr && xhr.status);
+        }
+    });
+
+    // Ripristina la card del pianeta sulla tab Pianeta
+    if (planetId && typeof window.clickPlanetDetail === 'function') {
+        window.clickPlanetDetail({
+            uid: null,
+            attributes: { cell_data: JSON.stringify({ planet_id: planetId }) }
+        });
+    }
+};
+
 window.selectPlanet = function(planetId) {
     if (!planetId) return;
     console.log('[Location] selectPlanet -> id:', planetId);

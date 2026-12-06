@@ -652,6 +652,7 @@ class GameController extends Controller
         // (altezza ridotta: sotto c'e' spazio per il container info pianeta)
         $sys = new StarSystemDraw('sl_detail_sys');
         $sys->setSize(560, 420);
+        $sys->setSelectedPlanetId((int) $request->input('planet_id', 0));
         $panel = $sys->build($star);
 
         $tabDraw->addTab('Pianeta', 'pianeta', [$panel]);
@@ -866,6 +867,25 @@ class GameController extends Controller
             $text->addAttributes('z_index', $zBase + 2 + $i);
             $text->addAttributes('tab_uid', 'region');
             $items[] = $text->buildJson();
+        }
+
+        // Pulsante rosso "Torna indietro" (se la stella e' nota)
+        $starId = (int) ($zone?->star_id ?? 0);
+        if ($starId > 0) {
+            $back = new ButtonDraw('pl_sel_back');
+            $back->setOrigin(785, 152);
+            $back->setSize(175, 36);
+            $back->setString('Torna indietro');
+            $back->setColorButton(0xDC2626);
+            $back->setColorString(0xFFFFFF);
+            $back->setTextFontSize(13);
+            $back->setOnClick("window['goBackPlanet'](" . $starId . ", " . $planetId . ");");
+            $back->build();
+            foreach ($back->getDrawItems() as $btnItem) {
+                $btnItem->addAttributes('z_index', $zBase + 10);
+                $btnItem->addAttributes('tab_uid', 'region');
+                $items[] = $btnItem->buildJson();
+            }
         }
 
         return response()->json([

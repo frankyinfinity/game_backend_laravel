@@ -67,6 +67,18 @@ window.startStarSystemAnimation = function(config) {
                 }
             });
         });
+
+        // Evidenziazione pianeta selezionato: anello verde che lo segue
+        var selHighlights = {};
+        (config.planets || []).forEach(function(p) {
+            if (!p.selected) return;
+            var g = new PIXI.Graphics();
+            g.lineStyle(2, 0x16A34A, 0.95);
+            g.drawCircle(0, 0, 13);
+            panel.addChild(g);
+            selHighlights[p.uid] = g;
+        });
+        window.__slSelHighlights = selHighlights;
     }
 
     var elapsed = 0;
@@ -79,14 +91,20 @@ window.startStarSystemAnimation = function(config) {
             var s = (typeof shapes !== 'undefined') ? shapes[p.uid] : null;
             if (!s) return;
             var a = p.phase + elapsed * p.speed;
-            s.x = config.cx + p.orbitR * Math.cos(a);
-            s.y = config.cy + p.orbitR * Math.sin(a);
+            var px = config.cx + p.orbitR * Math.cos(a);
+            var py = config.cy + p.orbitR * Math.sin(a);
+            s.x = px;
+            s.y = py;
             if (p.labelUid) {
                 var l = shapes[p.labelUid];
                 if (l) {
-                    l.x = s.x + 10;
-                    l.y = s.y - 8;
+                    l.x = px + 10;
+                    l.y = py - 8;
                 }
+            }
+            if (window.__slSelHighlights && window.__slSelHighlights[p.uid]) {
+                window.__slSelHighlights[p.uid].x = px;
+                window.__slSelHighlights[p.uid].y = py;
             }
         });
         window.__slDetailRaf = requestAnimationFrame(frame);
