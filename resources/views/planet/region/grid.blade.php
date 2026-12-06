@@ -119,6 +119,8 @@
         var gridUrl = '{{ route('planets.regions-grid', [$planet->id]) }}';
         var pollTimer = null, pollCount = 0;
         var planetState = {{ (int) $planet->state }};
+        var STATE_CREATED = {{ \App\Models\Planet::STATE_CREATED }};
+        var STATE_COMPLETED = {{ \App\Models\Planet::STATE_COMPLETED }};
 
         // Badge angolare per stato della regione (colore + icona)
         var stateColors = {0: 'warning', 1: 'info', 2: 'success'};
@@ -129,11 +131,11 @@
             return $('<div/>').text(String(s)).html();
         }
 
-        // Stato pianeta (0 = Creato, 2 = Completato): aggiorna variabile + badge header
+        // Stato pianeta: aggiorna variabile + badge header
         function setPlanetState(s) {
             planetState = Number(s);
             var $st = $('#prg_planet_state');
-            if (planetState === 2) {
+            if (planetState === STATE_COMPLETED) {
                 $st.removeClass('badge-secondary').addClass('badge-success').text('Completato');
             } else {
                 $st.removeClass('badge-success').addClass('badge-secondary').text('Creato');
@@ -314,7 +316,7 @@
                     var reg = res.region;
                     regions[reg.pos_x + '_' + reg.pos_y] = reg;
                     $('#prg_modal').modal('hide');
-                    if (planetState === 2) setPlanetState(0); // nuova regione su pianeta completato -> CREATED
+                    if (planetState === STATE_COMPLETED) setPlanetState(STATE_CREATED); // nuova regione su pianeta completato -> CREATED
                     drawGrid();
                     startPolling();
                 },
@@ -358,7 +360,7 @@
                     if (typeof $.notify === 'function') {
                         $.notify({title: 'OK', message: 'Create ' + (res.created || 0) + ' regioni.'}, {type: 'success'});
                     }
-                    if ((res.created || 0) > 0 && planetState === 2) setPlanetState(0);
+                    if ((res.created || 0) > 0 && planetState === STATE_COMPLETED) setPlanetState(STATE_CREATED);
                 },
                 error: function (xhr) {
                     alert((xhr.responseJSON && xhr.responseJSON.message) || 'Errore nella creazione massiva.');

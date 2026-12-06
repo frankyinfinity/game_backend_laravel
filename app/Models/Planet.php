@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Planet extends Model
 {
     const STATE_CREATED = 0;
-    const STATE_COMPLETED = 2;
+    const STATE_COMPLETED = 1;
 
     const STATE_CREATED_LABEL = 'Creato';
     const STATE_COMPLETED_LABEL = 'Completato';

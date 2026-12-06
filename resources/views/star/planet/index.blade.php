@@ -167,7 +167,7 @@
             items.forEach(function (it, i) {
                 var col = (it.zp.planet && it.zp.planet.rgb) ? it.zp.planet.rgb : palette[i % palette.length];
                 var pname = (it.zp.planet && it.zp.planet.name) ? it.zp.planet.name : ('Pianeta #' + it.zp.planet_id);
-                var completed = it.zp.planet && Number(it.zp.planet.state) === 2;
+                var completed = it.zp.planet && Number(it.zp.planet.state) === {{ \App\Models\Planet::STATE_COMPLETED }};
                 var pstate = '<span class="badge badge-' + (completed ? 'success' : 'secondary') + ' mr-1">' +
                     (completed ? 'Completato' : 'Creato') + '</span>';
                 html += '<div class="d-flex align-items-center border rounded px-2 py-1 mb-1">' +

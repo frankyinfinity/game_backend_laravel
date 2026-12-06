@@ -45,6 +45,14 @@ return [
             'visibility' => 'public',
         ],
 
+        'planet_maps' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public/planet_maps'),
+            'url' => env('STATIC_URL', env('APP_URL')).'/storage/planet_maps',
+            'visibility' => 'public',
+            'throw' => false,
+        ],
+
         'elements' => [
             'driver' => 'local',
             'root' => storage_path('app/uploads/elements'),

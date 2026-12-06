@@ -230,6 +230,11 @@ class RegionController extends Controller
         $allCompleted = $planet->regions()->where('state', '!=', Region::STATE_COMPLETED)->doesntExist();
         $planet->update(['state' => $allCompleted ? Planet::STATE_COMPLETED : Planet::STATE_CREATED]);
 
+        // Stato finale: genera l'immagine unificata di tutte le regioni
+        if ($allCompleted) {
+            \App\Jobs\GeneratePlanetMapJob::dispatch($planet->fresh());
+        }
+
         return response()->json([
             'success' => true,
             'completed' => $completed,
