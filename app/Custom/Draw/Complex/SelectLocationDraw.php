@@ -122,9 +122,10 @@ class SelectLocationDraw
         $modal->setTitle($this->title);
         $modal->setScreenSize($this->screenWidth, $this->screenHeight);
         $modal->setSize($this->modalWidth, $this->modalHeight);
-        if ($this->modalX !== null && $this->modalY !== null) {
-            $modal->setOrigin($this->modalX, $this->modalY);
-        }
+        // Default: la modal appare subito sotto il pulsante (piccolo margine)
+        $modalX = $this->modalX ?? $this->x;
+        $modalY = $this->modalY ?? ($this->y + $this->height + 8);
+        $modal->setOrigin($modalX, $modalY);
         $modal->setRenderable(false); // Nascosta fino al click
         $modal->setClearContentOnClose(true); // Svuota il contenuto: ad ogni apertura e' pulita
         $modal->setScrollable($this->modalScrollable); // Contenuto non scrollabile (default)

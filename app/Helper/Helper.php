@@ -36,7 +36,8 @@ class Helper
         $white = imagecolorallocate($dst, 255, 255, 255);
         imagefilledrectangle($dst, 0, 0, $w, $h, $white);
         imagealphablending($dst, true);
-        imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
+        // imagecopymerge al 100%: i pixel trasparenti lasciano vedere il bianco
+        imagecopymerge($dst, $src, 0, 0, 0, 0, $w, $h, 100);
         imagepng($dst, $path);
         imagedestroy($src);
         imagedestroy($dst);

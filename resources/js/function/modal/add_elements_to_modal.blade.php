@@ -72,6 +72,13 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
         elements.forEach(function(element, index) {
             const uid = element.uid || (modalUid + '_custom_' + Date.now() + '_' + index);
             const isChild = !!childUidSet[uid];
+
+            // Ridisegno con lo stesso uid: distruggi la shape precedente
+            // (es. sprite immagine ricaricato) per non lasciare duplicati
+            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
+                try { shapes[uid].destroy(); } catch (e) {}
+            }
+            delete shapes[uid];
             const x = contentX + (element.x || 0);
             const y = contentY + (element.y || 0);
             const color = (element.color !== null && element.color !== undefined) ? element.color : 0x000000;
@@ -147,14 +154,18 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 g.zIndex = zIndex;
                 renderLayer.addChild(g);
                 shape = g;
-            } else if (element.type === 'sprite') {
+            } else if (element.type === 'sprite' || element.type === 'image') {
                 const width = element.width || 100;
                 const height = element.height || 100;
-                const imageUrl = element.image_url || '';
+                const imageUrl = element.image_url || element.src || '';
                 itemWidth = width;
                 itemHeight = height;
                 if (imageUrl) {
                     PIXI.Assets.load(imageUrl).then(function(texture) {
+                        // Se nel frattempo e' stato ridisegnato, rimuovi il vecchio sprite
+                        if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
+                            try { shapes[uid].destroy(); } catch (e) {}
+                        }
                         const sprite = new PIXI.Sprite(texture);
                         sprite.x = x;
                         sprite.y = y;
@@ -190,6 +201,26 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
             if (shape) {
                 shape.renderable = itemRenderable;
                 shapes[uid] = shape;
+            }
+
+            // Interactives (es. drag scroll di ScrollViewportDraw): stesso
+            // meccanismo del renderer principale (eval dello script backend).
+            const interactives = element.attributes && element.attributes.interactives;
+            if (interactives && interactives.count > 0 && interactives.items && shape) {
+                shape.eventMode = 'static';
+                Object.entries(interactives.items).forEach(function([evtName, strFunction]) {
+                    // Gli script backend sono gia' privi di tag <script> (setCommonJsCode)
+                    const processedScript = String(strFunction);
+                    shape.on(evtName, function(evt) {
+                        try {
+                            (function(object, shape, shapes, objects, AppData, event) {
+                                eval(processedScript);
+                            })(drawItem, shape, shapes, objects, AppData, evt);
+                        } catch (e) {
+                            console.error(logPrefix, 'Errore interattivo su', uid, e);
+                        }
+                    });
+                });
             }
 
             if (window.modalDynamicElements && window.modalDynamicElements[modalUid]) {

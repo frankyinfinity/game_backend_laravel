@@ -61,6 +61,7 @@ use App\Custom\Draw\Complex\GridDraw;
 use App\Custom\Draw\Complex\TemplateGridDraw;
 use App\Custom\Draw\Complex\TabDraw;
 use App\Custom\Draw\Complex\StarSystemDraw;
+use App\Custom\Draw\Complex\ScrollViewportDraw;
 use App\Models\Star;
 use App\Models\Planet;
 use App\Custom\Draw\Complex\BarGeneDraw;
@@ -600,7 +601,7 @@ class GameController extends Controller
         // Griglia a sinistra nella modal: ogni stella una riga compatta
         $grid = new GridDraw('sl_stars_grid');
         $grid->setOrigin(0, 0);
-        $grid->setSize(420, 520);
+        $grid->setSize(380, 520);
         $grid->setElementsPerRow(1);
         $grid->setElementHeight(50); // Riga singola: cerchio + nome sulla stessa linea
         $grid->setElementSpacing(6);
@@ -643,15 +644,15 @@ class GameController extends Controller
 
         // TabDraw a destra della griglia stelle (griglia larga 420px)
         $tabDraw = new TabDraw('sl_detail_tabs');
-        $tabDraw->setOrigin(430, 10);
-        $tabDraw->setSize(560, 590);
+        $tabDraw->setOrigin(390, 10);
+        $tabDraw->setSize(830, 590);
         // baseZIndex-40 = z del pannello: deve essere > 20005 (viewport modal)
         $tabDraw->setBaseZIndex(20060);
 
         // Sistema stellare: pannello figlio della tab "Pianeta"
         // (altezza ridotta: sotto c'e' spazio per il container info pianeta)
         $sys = new StarSystemDraw('sl_detail_sys');
-        $sys->setSize(560, 420);
+        $sys->setSize(830, 420);
         $sys->setSelectedPlanetId((int) $request->input('planet_id', 0));
         $panel = $sys->build($star);
 
@@ -720,8 +721,8 @@ class GameController extends Controller
 
         // Container info (sotto il sistema stellare, dentro la tab Pianeta)
         $box = new Rectangle('pl_detail_box');
-        $box->setOrigin(430, 478);
-        $box->setSize(560, 118);
+        $box->setOrigin(390, 478);
+        $box->setSize(830, 118);
         $box->setColor(0xFFFFFF);
         $box->setBorderColor(0xCCCCCC);
         $box->setThickness(1);
@@ -777,7 +778,7 @@ class GameController extends Controller
         // Pulsante "Seleziona pianeta" solo se la zona e' abitabile
         if ($isHabitable) {
             $btn = new ButtonDraw('pl_detail_select');
-            $btn->setOrigin(795, 558);
+            $btn->setOrigin(1030, 558);
             $btn->setSize(175, 36);
             $btn->setString('Seleziona pianeta');
             $btn->setColorButton(0x2563EB);
@@ -819,8 +820,8 @@ class GameController extends Controller
 
         // Card "cosa hai selezionato" (stesso stile della card pianeta)
         $box = new Rectangle('pl_sel_box');
-        $box->setOrigin(440, 60);
-        $box->setSize(540, 130);
+        $box->setOrigin(400, 60);
+        $box->setSize(800, 130);
         $box->setColor(0xFFFFFF);
         $box->setBorderColor(0xCCCCCC);
         $box->setThickness(1);
@@ -873,7 +874,7 @@ class GameController extends Controller
         $starId = (int) ($zone?->star_id ?? 0);
         if ($starId > 0) {
             $back = new ButtonDraw('pl_sel_back');
-            $back->setOrigin(785, 152);
+            $back->setOrigin(1010, 152);
             $back->setSize(175, 36);
             $back->setString('Torna indietro');
             $back->setColorButton(0xDC2626);
@@ -886,6 +887,75 @@ class GameController extends Controller
                 $btnItem->addAttributes('tab_uid', 'region');
                 $items[] = $btnItem->buildJson();
             }
+        }
+
+        // Viewport scrollabile (drag&drop) sotto la card: mappa unica del
+        // pianeta con linee di griglia tra le regioni
+        $mapFile = $planet->id . '.png';
+        $hasMap = Storage::disk('planet_maps')->exists($mapFile);
+
+        $viewport = new ScrollViewportDraw('pl_map_viewport');
+        $viewport->setOrigin(400, 200);
+        $viewport->setSize(800, 400);
+        $viewport->setColor(0xFFFFFF);
+        $viewport->setBorderColor(0xCBD5E1);
+        $viewport->setBorderWidth(1);
+        $viewport->setBorderRadius(8);
+        $viewport->setBaseZIndex($zBase + 20);
+
+        if ($hasMap) {
+            $gridW = max(1, (int) ($planet->planet_region_width ?? 1));
+            $gridH = max(1, (int) ($planet->planet_region_height ?? 1));
+
+            // Immagine mappa: dimensione reale ma limitata a 4096px sul lato
+            // maggiore (le texture GPU hanno un limite massimo, oltre -> nera)
+            $mapPath = Storage::disk('planet_maps')->path($mapFile);
+            $size = @getimagesize($mapPath);
+            $realW = $size ? (int) $size[0] : 800;
+            $realH = $size ? (int) $size[1] : 800;
+            $scale = min(1.0, 4096 / max($realW, $realH));
+            $imgW = (int) round($realW * $scale);
+            $imgH = (int) round($realH * $scale);
+            $imgX = 400;
+            $imgY = 200;
+
+            $mapImg = new Image('pl_map_img');
+            $mapImg->setSrc(Storage::disk('planet_maps')->url($mapFile));
+            $mapImg->setOrigin($imgX, $imgY);
+            $mapImg->setSize($imgW, $imgH);
+            $viewport->addChild($mapImg);
+
+            // Linee di griglia bianche tra le regioni (sopra l'immagine)
+            $lineColor = 0xFFFFFF;
+            for ($i = 1; $i < $gridW; $i++) {
+                $line = new Rectangle('pl_map_vline_' . $i);
+                $line->setOrigin($imgX + (int) round($imgW * $i / $gridW), $imgY);
+                $line->setSize(2, $imgH);
+                $line->setColor($lineColor);
+                $viewport->addChild($line);
+            }
+            for ($j = 1; $j < $gridH; $j++) {
+                $line = new Rectangle('pl_map_hline_' . $j);
+                $line->setOrigin($imgX, $imgY + (int) round($imgH * $j / $gridH));
+                $line->setSize($imgW, 2);
+                $line->setColor($lineColor);
+                $viewport->addChild($line);
+            }
+        } else {
+            $placeholder = new Text('pl_map_placeholder');
+            $placeholder->setCenterAnchor(true);
+            $placeholder->setOrigin(800, 400);
+            $placeholder->setText('Mappa del pianeta non ancora generata');
+            $placeholder->setColor(0x64748B);
+            $placeholder->setFontSize(14);
+            $placeholder->setFontFamily(\App\Helper\Helper::DEFAULT_FONT_FAMILY);
+            $viewport->addChild($placeholder);
+        }
+
+        $viewport->build();
+        foreach ($viewport->getDrawItems() as $vItem) {
+            $vItem->addAttributes('tab_uid', 'region');
+            $items[] = $vItem->buildJson();
         }
 
         return response()->json([

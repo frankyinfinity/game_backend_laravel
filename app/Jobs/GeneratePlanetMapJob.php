@@ -80,6 +80,16 @@ class GeneratePlanetMapJob implements ShouldQueue
             );
         }
 
+        // Limita a 4096px sul lato maggiore: le texture GPU hanno un limite
+        // massimo, oltre la mappa risulta nera nel frontend (PIXI).
+        $fullW = $gridW * $regionPixelW;
+        $fullH = $gridH * $regionPixelH;
+        $maxDim = max($fullW, $fullH);
+        if ($maxDim > 4096) {
+            $scale = 4096 / $maxDim;
+            $canvas->resize((int) round($fullW * $scale), (int) round($fullH * $scale));
+        }
+
         $path = Storage::disk('planet_maps')->path($planet->id . '.png');
         if (!is_dir(dirname($path))) {
             mkdir(dirname($path), 0755, true);

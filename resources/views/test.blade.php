@@ -8,7 +8,7 @@
 
 @section('content')
 <div class="row">
-    <div class="col-md-3">
+    <div class="col-md-2">
         <div class="card card-outline card-primary">
             <div class="card-header">
                 <h5 class="card-title mb-0"><i class="fas fa-user"></i> Seleziona Player</h5>
@@ -70,7 +70,7 @@
         </div>
     </div>
 
-    <div class="col-md-9">
+    <div class="col-md-10">
         <div id="display_container" style="width: 100%; height: 80vh; background: #fff; position: relative; border-radius: 8px; border: 1px solid #e2e8f0;">
         </div>
     </div>
@@ -222,6 +222,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.2/pixi.min.js"></script>
 
 <script>
+    // Sidebar AdminLTE chiusa di default in questa vista
+    document.body.classList.add('sidebar-collapse');
+
     const BACK_URL = '{{ url('/') }}';
     window.BACK_URL = BACK_URL;
     
