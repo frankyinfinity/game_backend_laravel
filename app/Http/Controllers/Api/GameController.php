@@ -967,11 +967,100 @@ class GameController extends Controller
             ->all();
         $clickJs = file_get_contents(resource_path('js/function/modal/planet_map_region_click.blade.php'));
         $clickJs = str_replace('__REGIONS_JSON__', json_encode($regionsData), $clickJs);
+        $planetData = [
+            'id' => $planet->id,
+            'name' => $planet->name,
+            'description' => $planet->description,
+        ];
+        $clickJs = str_replace('__PLANET_JSON__', json_encode($planetData), $clickJs);
 
         return response()->json([
             'success' => true,
             'items' => $items,
             'init_js' => $clickJs,
+        ]);
+    }
+
+    // Terza tab (luogo): card di conferma con info pianeta + regione selezionata.
+    // Stessa posizione/stile della card pianeta (pl_sel_*).
+    public function regionConfirm(Request $request)
+    {
+        $planet = Planet::query()->findOrFail($request->input('planet_id'));
+        $rx = (int) $request->input('region_x');
+        $ry = (int) $request->input('region_y');
+        $region = $planet->regions()->where('pos_x', $rx)->where('pos_y', $ry)->first();
+
+        $items = [];
+        $zBase = 20070;
+
+        // Card (stessa posizione della card pianeta: 400,60 800x130)
+        $box = new Rectangle('pl_conf_box');
+        $box->setOrigin(400, 60);
+        $box->setSize(800, 130);
+        $box->setColor(0xFFFFFF);
+        $box->setBorderColor(0xCCCCCC);
+        $box->setThickness(1);
+        $box->setBorderRadius(8);
+        $box->addAttributes('z_index', $zBase);
+        $box->addAttributes('tab_uid', 'luogo');
+        $items[] = $box->buildJson();
+
+        // Cerchio pianeta colorato (sinistra)
+        $planetColor = 0x888888;
+        if (!empty($planet->rgb)) {
+            $rgbParts = array_map('intval', explode(',', (string) $planet->rgb));
+            if (count($rgbParts) === 3) {
+                $planetColor = ($rgbParts[0] << 16) | ($rgbParts[1] << 8) | $rgbParts[2];
+            }
+        }
+        $planetCircle = new Circle('pl_conf_planet');
+        $planetCircle->setOrigin(485, 125);
+        $planetCircle->setRadius(22);
+        $planetCircle->setColor($planetColor);
+        $planetCircle->addAttributes('z_index', $zBase + 1);
+        $planetCircle->addAttributes('tab_uid', 'luogo');
+        $items[] = $planetCircle->buildJson();
+
+        // Testi (destra)
+        $regName = $region?->name ?? ('Regione ' . $rx . ',' . $ry);
+        $lines = [
+            ['text' => 'Conferma selezione', 'y' => 88, 'size' => 10, 'color' => 0x777777],
+            ['text' => (string) $planet->name, 'y' => 110, 'size' => 16, 'color' => 0x111827],
+            ['text' => 'Regione: ' . $regName . '  (' . $rx . ', ' . $ry . ')', 'y' => 132, 'size' => 11, 'color' => 0x444444],
+            ['text' => 'ID pianeta: ' . $planet->id . '   ID regione: ' . ($region?->id ?? '-'), 'y' => 150, 'size' => 10, 'color' => 0x94A3B8],
+        ];
+
+        foreach ($lines as $i => $line) {
+            $text = new Text('pl_conf_text_' . $i);
+            $text->setOrigin(525, $line['y']);
+            $text->setText($line['text']);
+            $text->setColor($line['color']);
+            $text->setFontSize($line['size']);
+            $text->setFontFamily(\App\Helper\Helper::DEFAULT_FONT_FAMILY);
+            $text->addAttributes('z_index', $zBase + 2 + $i);
+            $text->addAttributes('tab_uid', 'luogo');
+            $items[] = $text->buildJson();
+        }
+
+        // Pulsante rosso "Torna indietro" -> tab Region con selezione attiva
+        $back = new ButtonDraw('pl_conf_back');
+        $back->setOrigin(1010, 152);
+        $back->setSize(175, 36);
+        $back->setString('Torna indietro');
+        $back->setColorButton(0xDC2626);
+        $back->setColorString(0xFFFFFF);
+        $back->setTextFontSize(13);
+        $back->setOnClick("window['__planetMapBackToRegion']();");
+        $back->build();
+        foreach ($back->getDrawItems() as $btnItem) {
+            $btnItem->addAttributes('z_index', $zBase + 10);
+            $btnItem->addAttributes('tab_uid', 'luogo');
+            $items[] = $btnItem->buildJson();
+        }
+
+        return response()->json([
+            'success' => true,
+            'items' => $items,
         ]);
     }
 

@@ -37,6 +37,10 @@ window['clickLocationStar'] = function(cellUid) {
     // Reset stato tab: la nuova TabDraw riparte con Pianeta attiva
     window.slTabLocked = { pianeta: false, region: true, luogo: true };
     window.slActiveTab = 'pianeta';
+    // Pulisci elementi JS della mappa pianeta (hit-area, bordi, card, maschera)
+    if (typeof window.__planetMapDestroy === 'function') {
+        try { window.__planetMapDestroy(); } catch (e) {}
+    }
     var dyn = (window.modalDynamicElements && window.modalDynamicElements[modalUid]) || [];
     for (var i = dyn.length - 1; i >= 0; i--) {
         var uid = dyn[i];
@@ -86,18 +90,22 @@ window['clickLocationStar'] = function(cellUid) {
                 console.error('[Location] star_detail: risposta non valida', res);
                 return;
             }
-            var fnName = 'addElementsToModal_' + modalUid;
-            if (typeof window[fnName] === 'function') {
-                window[fnName](res.items);
-            } else {
-                console.error('[Location] renderer non trovato:', fnName);
-            }
-            if (res.init_js) {
-                try {
-                    (new Function(res.init_js))();
-                } catch (e) {
-                    console.error('[Location] init_js errore', e);
+            try {
+                var fnName = 'addElementsToModal_' + modalUid;
+                if (typeof window[fnName] === 'function') {
+                    window[fnName](res.items);
+                } else {
+                    console.error('[Location] renderer non trovato:', fnName);
                 }
+                if (res.init_js) {
+                    try {
+                        (new Function(res.init_js))();
+                    } catch (e) {
+                        console.error('[Location] init_js errore', e);
+                    }
+                }
+            } catch (e) {
+                console.error('[Location] errore ridisegno star_detail', e);
             }
         },
         error: function(xhr) {

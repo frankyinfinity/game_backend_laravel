@@ -162,6 +162,9 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                 itemHeight = height;
                 if (imageUrl) {
                     PIXI.Assets.load(imageUrl).then(function(texture) {
+                        // Se l'item e' stato distrutto nel frattempo (es. click
+                        // su un'altra stella), non ridisegnare il fantasma
+                        if (!objects[uid]) return;
                         // Se nel frattempo e' stato ridisegnato, rimuovi il vecchio sprite
                         if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
                             try { shapes[uid].destroy(); } catch (e) {}

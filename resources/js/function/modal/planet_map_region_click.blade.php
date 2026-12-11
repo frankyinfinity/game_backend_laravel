@@ -1,8 +1,12 @@
 // Click su una regione della mappa pianeta (tab Region).
-// A OGNI click: 1) tutti i bordi tornano bianchi 2) card cancellata
+// A OGNI click: 1) tutti i bordi precedenti rimossi 2) card cancellata
 // 3) bordo della cella cliccata colorato 4) card ridisegnata.
+// "Conferma Selezione" -> terza tab (luogo) con card pianeta+regione
+// e pulsante rosso "Torna indietro" che riporta alla tab Region
+// con la regione gia' selezionata (bordo + card).
 (function () {
     var REGIONS = __REGIONS_JSON__;
+    var PLANET = __PLANET_JSON__;
     var CARD_UID = 'pl_map_region_card';
 
     function renderLayer() {
@@ -21,12 +25,21 @@
         delete objects[uid];
     }
 
+    // Registra un oggetto JS in shapes/objects cosi' slSwitchTab puo'
+    // mostrare/nascondere con tab_uid.
+    function registerObject(uid, display, x, y, tabUid, renderable) {
+        shapes[uid] = display;
+        objects[uid] = {
+            uid: uid, x: x, y: y, type: 'rectangle',
+            attributes: { tab_uid: tabUid, renderable: renderable !== false }
+        };
+        if (display) display.renderable = renderable !== false;
+    }
+
     function destroyCard() {
-        var objs = window.__planetMapCardObjects || [];
-        for (var i = 0; i < objs.length; i++) {
-            try { if (objs[i] && typeof objs[i].destroy === 'function') objs[i].destroy(); } catch (e) {}
-        }
-        window.__planetMapCardObjects = [];
+        var uids = window.__planetMapCardUids || [];
+        for (var i = 0; i < uids.length; i++) destroyUid(uids[i]);
+        window.__planetMapCardUids = [];
         destroyUid(CARD_UID);
     }
 
@@ -100,8 +113,7 @@
                     layer.addChild(g);
 
                     var uid = 'pl_map_hit_' + cellRx + '_' + cellRy;
-                    shapes[uid] = g;
-                    objects[uid] = { uid: uid, x: gx, y: gy, type: 'rectangle', attributes: { renderable: true } };
+                    registerObject(uid, g, gx, gy, 'region', true);
 
                     // Registra nello scroll del viewport (segue il contenuto)
                     if (Array.isArray(attrs.scroll_child_uids) && attrs.scroll_child_uids.indexOf(uid) === -1) {
@@ -135,10 +147,11 @@
             }
         }
 
-        // Applica la maschera a immagine e linee della mappa (create dal renderer)
+        // Applica la maschera a immagine e linee della mappa (create dal renderer).
+        // Esclude la card regione (pl_map_rcard_*): e' SOTTO il viewport, non va mascherata.
         if (window.__planetMapClipMask) {
             Object.keys(shapes).forEach(function (uid) {
-                if (uid.indexOf('pl_map_') === 0 && shapes[uid] && shapes[uid].mask !== window.__planetMapClipMask) {
+                if (uid.indexOf('pl_map_') === 0 && uid.indexOf('pl_map_rcard_') !== 0 && shapes[uid] && shapes[uid].mask !== window.__planetMapClipMask) {
                     shapes[uid].mask = window.__planetMapClipMask;
                 }
             });
@@ -152,7 +165,7 @@
         setTimeout(function () {
             if (!window.__planetMapClipMask) return;
             Object.keys(shapes).forEach(function (uid) {
-                if (uid.indexOf('pl_map_') === 0 && shapes[uid] && shapes[uid].mask !== window.__planetMapClipMask) {
+                if (uid.indexOf('pl_map_') === 0 && uid.indexOf('pl_map_rcard_') !== 0 && shapes[uid] && shapes[uid].mask !== window.__planetMapClipMask) {
                     shapes[uid].mask = window.__planetMapClipMask;
                 }
             });
@@ -164,6 +177,7 @@
         destroySquares();
         destroyCard();
         window.__planetMapPending = null;
+        window.__planetMapSelected = null;
     };
 
     // Listener globale: al pointerup, se nessun drag, seleziona la cella
@@ -185,7 +199,7 @@
         });
     }
 
-    // Applica la selezione di una cella (rx, ry): bordi bianchi + card.
+    // Applica la selezione di una cella (rx, ry): bordi rimossi + card.
     window.__planetMapApplyCell = function (rx, ry) {
         var layer = renderLayer();
         var imgObj = objects['pl_map_img'];
@@ -205,6 +219,8 @@
             if (REGIONS[i].x === rx && REGIONS[i].y === ry) { region = REGIONS[i]; break; }
         }
 
+        window.__planetMapSelected = { rx: rx, ry: ry, region: region };
+
         function borderUidFor(cx, cy) { return 'pl_map_region_border_' + cx + '_' + cy; }
 
         function drawBorder(cx, cy, color) {
@@ -221,8 +237,7 @@
             g.zIndex = 20145; // sotto i quadrati hit-area (20150)
             if (window.__planetMapClipMask) g.mask = window.__planetMapClipMask;
             layer.addChild(g);
-            shapes[uid] = g;
-            objects[uid] = { uid: uid, x: gx, y: gy, type: 'rectangle', attributes: { renderable: true } };
+            registerObject(uid, g, gx, gy, 'region', true);
             window.__planetMapBorders[uid] = { rx: cx, ry: cy };
 
             // Registra nello scroll del viewport (segue il contenuto)
@@ -260,7 +275,11 @@
         var cardW = 800;
         var cardH = 110;
 
-        window.__planetMapCardObjects = [];
+        window.__planetMapCardUids = [];
+        window.__planetMapCardSeq = (window.__planetMapCardSeq || 0) + 1;
+        var seq = window.__planetMapCardSeq;
+
+        function cardUid(suffix) { return 'pl_map_rcard_' + seq + '_' + suffix; }
 
         var card = new PIXI.Graphics();
         card.beginFill(0xFFFFFF, 0.97);
@@ -270,7 +289,8 @@
         card.eventMode = 'passive';
         card.zIndex = 20310;
         layer.addChild(card);
-        window.__planetMapCardObjects.push(card);
+        registerObject(cardUid('bg'), card, cardX, cardY, 'region', true);
+        window.__planetMapCardUids.push(cardUid('bg'));
 
         function cardText(str, x, y, size, color, bold) {
             var t = new PIXI.Text(str, {
@@ -282,7 +302,9 @@
             t.x = x; t.y = y;
             t.zIndex = 20311;
             layer.addChild(t);
-            window.__planetMapCardObjects.push(t);
+            var uid = cardUid('text_' + window.__planetMapCardUids.length);
+            registerObject(uid, t, x, y, 'region', true);
+            window.__planetMapCardUids.push(uid);
             return t;
         }
 
@@ -302,7 +324,8 @@
         btn.cursor = 'pointer';
         btn.zIndex = 20312;
         layer.addChild(btn);
-        window.__planetMapCardObjects.push(btn);
+        registerObject(cardUid('btn'), btn, btnX, btnY, 'region', true);
+        window.__planetMapCardUids.push(cardUid('btn'));
         var btnText = new PIXI.Text('Conferma Selezione', {
             fontSize: 13, fill: 0xFFFFFF, fontFamily: 'Consolas', fontWeight: 'bold'
         });
@@ -311,10 +334,78 @@
         btnText.y = btnY + 17;
         btnText.zIndex = 20313;
         layer.addChild(btnText);
-        window.__planetMapCardObjects.push(btnText);
+        registerObject(cardUid('btntext'), btnText, btnText.x, btnText.y, 'region', true);
+        window.__planetMapCardUids.push(cardUid('btntext'));
         btn.on('pointerdown', function () {
-            console.log('[Location] Conferma Selezione -> regione', rx, ry, region);
+            window.__planetMapConfirm(rx, ry);
         });
+    };
+
+    // Conferma: va alla terza tab (luogo) e carica la card via API region_confirm
+    window.__planetMapConfirm = function (rx, ry) {
+        var sel = window.__planetMapSelected;
+        if (!sel || sel.rx !== rx || sel.ry !== ry) return;
+        if (!PLANET || !PLANET.id) return;
+
+        if (typeof window.slSetTabState === 'function') {
+            window.slSetTabState('region', true);
+            window.slSetTabState('luogo', false);
+        }
+        if (typeof window.slSwitchTab === 'function') {
+            window.slSwitchTab('luogo');
+        }
+
+        if (typeof $ === 'undefined' || !window.BACK_URL) return;
+        $.ajax({
+            url: window.BACK_URL + '/api/game/region_confirm',
+            type: 'POST',
+            dataType: 'json',
+            data: { planet_id: PLANET.id, region_x: rx, region_y: ry },
+            success: function (res) {
+                if (!res || !res.success || !Array.isArray(res.items)) {
+                    console.error('[Location] region_confirm: risposta non valida', res);
+                    return;
+                }
+                var modalUid = window.__locationModalUid;
+                var fnName = 'addElementsToModal_' + modalUid;
+                if (typeof window[fnName] === 'function') {
+                    window[fnName](res.items);
+                }
+            },
+            error: function (xhr) {
+                console.error('[Location] region_confirm errore', xhr && xhr.status);
+            }
+        });
+    };
+
+    // Torna indietro dalla terza tab: tab Region con selezione attiva
+    window.__planetMapBackToRegion = function () {
+        // Pulisci gli item della card di conferma (pl_conf_*)
+        var dyn = (window.modalDynamicElements && window.modalDynamicElements[window.__locationModalUid]) || [];
+        for (var i = dyn.length - 1; i >= 0; i--) {
+            var uid = dyn[i];
+            if (uid.indexOf('pl_conf_') !== 0) continue;
+            try {
+                if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
+                    shapes[uid].destroy();
+                }
+            } catch (e) {}
+            delete shapes[uid];
+            delete objects[uid];
+            dyn.splice(i, 1);
+        }
+
+        if (typeof window.slSetTabState === 'function') {
+            window.slSetTabState('luogo', true);
+            window.slSetTabState('region', false);
+        }
+        if (typeof window.slSwitchTab === 'function') {
+            window.slSwitchTab('region');
+        }
+        var sel = window.__planetMapSelected;
+        if (sel && typeof window.__planetMapApplyCell === 'function') {
+            window.__planetMapApplyCell(sel.rx, sel.ry);
+        }
     };
 
     // Compatibilita' con la catena drag-click del viewport (coordinate locali)
