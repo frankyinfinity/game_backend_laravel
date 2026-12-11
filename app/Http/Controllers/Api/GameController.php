@@ -896,17 +896,19 @@ class GameController extends Controller
 
         $viewport = new ScrollViewportDraw('pl_map_viewport');
         $viewport->setOrigin(400, 200);
-        $viewport->setSize(800, 400);
+        $viewport->setSize(800, 280);
         $viewport->setColor(0xFFFFFF);
         $viewport->setBorderColor(0xCBD5E1);
         $viewport->setBorderWidth(1);
         $viewport->setBorderRadius(8);
         $viewport->setBaseZIndex($zBase + 20);
 
-        if ($hasMap) {
-            $gridW = max(1, (int) ($planet->planet_region_width ?? 1));
-            $gridH = max(1, (int) ($planet->planet_region_height ?? 1));
+        $gridW = max(1, (int) ($planet->planet_region_width ?? 1));
+        $gridH = max(1, (int) ($planet->planet_region_height ?? 1));
+        $viewport->setExtraAttribute('region_grid_w', $gridW);
+        $viewport->setExtraAttribute('region_grid_h', $gridH);
 
+        if ($hasMap) {
             // Immagine mappa: dimensione reale ma limitata a 4096px sul lato
             // maggiore (le texture GPU hanno un limite massimo, oltre -> nera)
             $mapPath = Storage::disk('planet_maps')->path($mapFile);
@@ -958,9 +960,18 @@ class GameController extends Controller
             $items[] = $vItem->buildJson();
         }
 
+        // JS click regione: borda + card sotto il viewport
+        $regionsData = $planet->regions()->get(['id', 'pos_x', 'pos_y', 'name', 'state'])
+            ->map(fn($r) => ['id' => $r->id, 'x' => (int) $r->pos_x, 'y' => (int) $r->pos_y, 'name' => $r->name, 'state' => $r->state])
+            ->values()
+            ->all();
+        $clickJs = file_get_contents(resource_path('js/function/modal/planet_map_region_click.blade.php'));
+        $clickJs = str_replace('__REGIONS_JSON__', json_encode($regionsData), $clickJs);
+
         return response()->json([
             'success' => true,
             'items' => $items,
+            'init_js' => $clickJs,
         ]);
     }
 

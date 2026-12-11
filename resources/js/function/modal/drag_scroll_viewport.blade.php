@@ -50,6 +50,15 @@ window['__name__'] = function() {
     }
 
     const startPointer = getPointerPosition(typeof event !== 'undefined' ? event : null);
+    // Posizione locale al viewport (PIXI) del pointerdown: robusta ai transform,
+    // usata per distinguere click da drag e mappare la cella cliccata.
+    let startLocal = null;
+    if (typeof event !== 'undefined' && event && event.data && typeof event.data.getLocalPosition === 'function' && shape) {
+        try {
+            const lp = event.data.getLocalPosition(shape);
+            startLocal = { x: lp.x, y: lp.y };
+        } catch (e) { startLocal = null; }
+    }
 
     // Bounds del viewport: preferisce la posizione reale dello shape
     // (gli attributi PHP possono essere in coordinate relative al contenitore).
@@ -305,7 +314,7 @@ window['__name__'] = function() {
         moveItems(deltaX, deltaY);
     };
 
-    window[upHandlerName] = function() {
+    window[upHandlerName] = function(e) {
         window.removeEventListener('pointermove', window[moveHandlerName]);
         window.removeEventListener('pointerup', window[upHandlerName]);
         window.removeEventListener('pointercancel', window[upHandlerName]);

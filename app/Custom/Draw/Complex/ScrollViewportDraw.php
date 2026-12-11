@@ -28,6 +28,7 @@ class ScrollViewportDraw
     private int $baseZIndex = 20005;
     private array $children = [];
     private array $drawItems = [];
+    private array $extraAttributes = [];
 
     public function __construct(string $uid)
     {
@@ -74,6 +75,11 @@ class ScrollViewportDraw
     public function setBaseZIndex(int $zIndex): void
     {
         $this->baseZIndex = $zIndex;
+    }
+
+    public function setExtraAttribute(string $key, $value): void
+    {
+        $this->extraAttributes[$key] = $value;
     }
 
     /**
@@ -192,6 +198,9 @@ class ScrollViewportDraw
         $viewport->addAttributes('scroll_content_top', $contentTop ?? $this->y);
         $viewport->addAttributes('scroll_content_bottom', $contentBottom ?? $this->y);
         $viewport->addAttributes('modal_uid', $this->uid);
+        foreach ($this->extraAttributes as $key => $value) {
+            $viewport->addAttributes($key, $value);
+        }
 
         $jsDrag = file_get_contents(resource_path('js/function/modal/drag_scroll_viewport.blade.php'));
         $jsDrag = str_replace('__VIEWPORT_UID__', $this->uid . '_content_viewport', $jsDrag);

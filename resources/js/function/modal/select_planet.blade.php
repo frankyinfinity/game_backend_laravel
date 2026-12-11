@@ -106,11 +106,16 @@ window.goBackPlanet = function(starId, planetId) {
     window.slSetTabState('region', true);
     window.slSetTabState('pianeta', false);
 
-    // La card della tab Regione sparisce
+    // Pulisci hit-area, bordi e card della mappa pianeta
+    if (typeof window.__planetMapDestroy === 'function') {
+        try { window.__planetMapDestroy(); } catch (e) {}
+    }
+
+    // La card della tab Regione sparisce (pl_sel_* e pl_map_*: viewport, mappa, linee)
     var dyn = (window.modalDynamicElements && window.modalDynamicElements[window.__locationModalUid]) || [];
     for (var i = dyn.length - 1; i >= 0; i--) {
         var uid = dyn[i];
-        if (uid.indexOf('pl_sel_') !== 0) continue;
+        if (uid.indexOf('pl_sel_') !== 0 && uid.indexOf('pl_map_') !== 0) continue;
         try {
             if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
                 shapes[uid].destroy();
@@ -170,11 +175,14 @@ window.selectPlanet = function(planetId) {
     window.slSetTabState('pianeta', true);
     window.slSetTabState('region', false);
 
-    // La card del pianeta (pl_detail_*) sparisce del tutto
+    // La card del pianeta (pl_detail_*) e la mappa (pl_map_*) spariscono
+    if (typeof window.__planetMapDestroy === 'function') {
+        try { window.__planetMapDestroy(); } catch (e) {}
+    }
     var dyn = (window.modalDynamicElements && window.modalDynamicElements[window.__locationModalUid]) || [];
     for (var i = dyn.length - 1; i >= 0; i--) {
         var uid = dyn[i];
-        if (uid.indexOf('pl_detail_') !== 0) continue;
+        if (uid.indexOf('pl_detail_') !== 0 && uid.indexOf('pl_map_') !== 0) continue;
         try {
             if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
                 shapes[uid].destroy();
@@ -205,6 +213,13 @@ window.selectPlanet = function(planetId) {
                 window[fnName](res.items);
             } else {
                 console.error('[Location] renderer non trovato:', fnName);
+            }
+            if (res.init_js) {
+                try {
+                    (new Function(res.init_js))();
+                } catch (e) {
+                    console.error('[Location] init_js errore', e);
+                }
             }
         },
         error: function(xhr) {
