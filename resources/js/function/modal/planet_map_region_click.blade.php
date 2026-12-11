@@ -15,12 +15,20 @@
             : ((typeof app !== 'undefined' && app && app.stage) ? app.stage : null);
     }
 
-    function destroyUid(uid) {
+    // Distrugge uno shape PIXI rimuovendolo PRIMA dal parent: evita che
+    // oggetti distrutti restino nell'albero di render (errore graphicsData/worldTransform)
+    function destroyShape(s) {
+        if (!s || typeof s.destroy !== 'function' || s.destroyed) return;
         try {
-            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
-                shapes[uid].destroy();
+            if (s.parent && typeof s.parent.removeChild === 'function') {
+                s.parent.removeChild(s);
             }
         } catch (e) {}
+        try { s.destroy(); } catch (e) {}
+    }
+
+    function destroyUid(uid) {
+        try { destroyShape(shapes[uid]); } catch (e) {}
         delete shapes[uid];
         delete objects[uid];
     }
@@ -47,15 +55,11 @@
     function destroySquares() {
         var arr = window.__planetMapSquares || [];
         for (var i = 0; i < arr.length; i++) {
-            try { if (arr[i] && typeof arr[i].destroy === 'function') arr[i].destroy(); } catch (e) {}
+            try { destroyShape(arr[i]); } catch (e) {}
         }
         window.__planetMapSquares = [];
         window.__planetMapBorders = {};
-        try {
-            if (window.__planetMapClipMask && typeof window.__planetMapClipMask.destroy === 'function') {
-                window.__planetMapClipMask.destroy();
-            }
-        } catch (e) {}
+        try { destroyShape(window.__planetMapClipMask); } catch (e) {}
         window.__planetMapClipMask = null;
         Object.keys(shapes).forEach(function (uid) {
             if (uid.indexOf('pl_map_hit_') === 0 || uid.indexOf('pl_map_region_border_') === 0) {
@@ -385,11 +389,7 @@
         for (var i = dyn.length - 1; i >= 0; i--) {
             var uid = dyn[i];
             if (uid.indexOf('pl_conf_') !== 0) continue;
-            try {
-                if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
-                    shapes[uid].destroy();
-                }
-            } catch (e) {}
+            try { destroyShape(shapes[uid]); } catch (e) {}
             delete shapes[uid];
             delete objects[uid];
             dyn.splice(i, 1);

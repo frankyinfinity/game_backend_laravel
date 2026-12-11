@@ -30,7 +30,12 @@ window['clickLocationStar'] = function(cellUid) {
     if (window.__slStrikes) {
         Object.keys(window.__slStrikes).forEach(function(t) {
             var g = window.__slStrikes[t];
-            try { if (g && g.destroy) g.destroy(); } catch (e) {}
+            try {
+                if (g && !g.destroyed) {
+                    if (g.parent && typeof g.parent.removeChild === 'function') g.parent.removeChild(g);
+                    if (g.destroy) g.destroy();
+                }
+            } catch (e) {}
         });
         window.__slStrikes = {};
     }
@@ -42,14 +47,38 @@ window['clickLocationStar'] = function(cellUid) {
         try { window.__planetMapDestroy(); } catch (e) {}
     }
     var dyn = (window.modalDynamicElements && window.modalDynamicElements[modalUid]) || [];
+    // Rimuove dallo stage PRIMA di destroy: evita oggetti distrutti
+    // ancora presenti nell'albero di render (errore graphicsData/worldTransform)
+    function destroyShapeLocal(s) {
+        if (!s || typeof s.destroy !== 'function' || s.destroyed) return;
+        try {
+            if (s.parent && typeof s.parent.removeChild === 'function') {
+                s.parent.removeChild(s);
+            }
+        } catch (e) {}
+        try { s.destroy(); } catch (e) {}
+    }
     for (var i = dyn.length - 1; i >= 0; i--) {
         var uid = dyn[i];
         // La griglia (celle + chrome) resta: cancella solo il contenuto a destra
         if (uid.indexOf('sl_stars_grid') === 0) continue;
-        try {
-            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
-                shapes[uid].destroy();
+        var shape = shapes[uid];
+        // Figli di container tracciati (pianeti, orbite, highlight nel pannello):
+        // li distrugge il padre, non vanno distrutti due volte (errore PIXI)
+        if (shape && shape.parent) {
+            var parentTracked = false;
+            for (var pk in shapes) {
+                if (shapes[pk] === shape.parent) { parentTracked = true; break; }
             }
+            if (parentTracked) {
+                delete shapes[uid];
+                delete objects[uid];
+                dyn.splice(i, 1);
+                continue;
+            }
+        }
+        try {
+            destroyShapeLocal(shape);
         } catch (e) {}
         delete shapes[uid];
         delete objects[uid];
@@ -58,7 +87,7 @@ window['clickLocationStar'] = function(cellUid) {
 
     // 1b) Check verde sulla stella cliccata (sposta il check precedente)
     if (window.__slStarCheck) {
-        try { window.__slStarCheck.destroy(); } catch (e) {}
+        try { destroyShapeLocal(window.__slStarCheck); } catch (e) {}
         window.__slStarCheck = null;
     }
     var cellShape = shapes[cellUid];

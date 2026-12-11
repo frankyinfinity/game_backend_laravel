@@ -75,8 +75,11 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
 
             // Ridisegno con lo stesso uid: distruggi la shape precedente
             // (es. sprite immagine ricaricato) per non lasciare duplicati
-            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
-                try { shapes[uid].destroy(); } catch (e) {}
+            if (shapes[uid] && typeof shapes[uid].destroy === 'function' && !shapes[uid].destroyed) {
+                try {
+                    if (shapes[uid].parent && typeof shapes[uid].parent.removeChild === 'function') shapes[uid].parent.removeChild(shapes[uid]);
+                    shapes[uid].destroy();
+                } catch (e) {}
             }
             delete shapes[uid];
             const x = contentX + (element.x || 0);
@@ -166,8 +169,11 @@ window.__createAddElementsToModalRenderer = function(modalUid, logTag) {
                         // su un'altra stella), non ridisegnare il fantasma
                         if (!objects[uid]) return;
                         // Se nel frattempo e' stato ridisegnato, rimuovi il vecchio sprite
-                        if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
-                            try { shapes[uid].destroy(); } catch (e) {}
+                        if (shapes[uid] && typeof shapes[uid].destroy === 'function' && !shapes[uid].destroyed) {
+                            try {
+                                if (shapes[uid].parent && typeof shapes[uid].parent.removeChild === 'function') shapes[uid].parent.removeChild(shapes[uid]);
+                                shapes[uid].destroy();
+                            } catch (e) {}
                         }
                         const sprite = new PIXI.Sprite(texture);
                         sprite.x = x;

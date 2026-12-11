@@ -23,6 +23,7 @@ window.startStarSystemAnimation = function(config) {
         (config.planets || []).forEach(function(p) {
             orbitPlanet[p.orbitR] = p;
         });
+        window.__slOrbitCircles = [];
         (config.orbits || []).forEach(function(r) {
             var g = new PIXI.Graphics();
             // Zona cliccabile: anello pieno attorno all'orbita (banda 24px)
@@ -48,6 +49,7 @@ window.startStarSystemAnimation = function(config) {
                 });
             }
             panel.addChildAt(g, insertIdx);
+            window.__slOrbitCircles.push(g);
             insertIdx++;
         });
 

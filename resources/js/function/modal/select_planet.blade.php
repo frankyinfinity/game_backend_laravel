@@ -117,8 +117,10 @@ window.goBackPlanet = function(starId, planetId) {
         var uid = dyn[i];
         if (uid.indexOf('pl_sel_') !== 0 && uid.indexOf('pl_map_') !== 0 && uid.indexOf('pl_conf_') !== 0) continue;
         try {
-            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
-                shapes[uid].destroy();
+            var s = shapes[uid];
+            if (s && typeof s.destroy === 'function' && !s.destroyed) {
+                if (s.parent && typeof s.parent.removeChild === 'function') s.parent.removeChild(s);
+                s.destroy();
             }
         } catch (e) {}
         delete shapes[uid];
@@ -184,8 +186,10 @@ window.selectPlanet = function(planetId) {
         var uid = dyn[i];
         if (uid.indexOf('pl_detail_') !== 0 && uid.indexOf('pl_map_') !== 0 && uid.indexOf('pl_conf_') !== 0) continue;
         try {
-            if (shapes[uid] && typeof shapes[uid].destroy === 'function') {
-                shapes[uid].destroy();
+            var s = shapes[uid];
+            if (s && typeof s.destroy === 'function' && !s.destroyed) {
+                if (s.parent && typeof s.parent.removeChild === 'function') s.parent.removeChild(s);
+                s.destroy();
             }
         } catch (e) {}
         delete shapes[uid];
