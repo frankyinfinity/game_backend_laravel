@@ -148,6 +148,9 @@ window['clickLocationStar'] = function(cellUid) {
     if (typeof window.__planetMapDestroy === 'function') {
         try { window.__planetMapDestroy(); } catch (e) {}
     }
+    if (typeof window.__tileMapDestroy === 'function') {
+        try { window.__tileMapDestroy(); } catch (e) {}
+    }
     // Distruggi le clip mask dei drag-scroll viewport (leak mai pulito)
     try {
         Object.keys(window).forEach(function(k) {
@@ -203,10 +206,10 @@ window['clickLocationStar'] = function(cellUid) {
     }
 
     // Figli async (immagine mappa, linee) non tracciati in modalDynamicElements:
-    // distruggi per prefisso qualunque shape residuo del pianeta/selezione
+    // distruggi per prefisso qualunque shape residuo del pianeta/selezione/tile
     try {
         Object.keys(shapes).forEach(function(uid) {
-            if (uid.indexOf('pl_map_') === 0 || uid.indexOf('pl_sel_') === 0 || uid.indexOf('pl_detail_') === 0 || uid.indexOf('pl_conf_') === 0) {
+            if (uid.indexOf('pl_map_') === 0 || uid.indexOf('pl_sel_') === 0 || uid.indexOf('pl_detail_') === 0 || uid.indexOf('pl_conf_') === 0 || uid.indexOf('pl_tile_') === 0) {
                 try { destroyShapeLocal(shapes[uid]); } catch (e) {}
                 delete shapes[uid];
                 delete objects[uid];
@@ -444,6 +447,9 @@ window.__locationModalCleanup = function() {
     if (typeof window.__planetMapDestroy === 'function') {
         try { window.__planetMapDestroy(); } catch (e) {}
     }
+    if (typeof window.__tileMapDestroy === 'function') {
+        try { window.__tileMapDestroy(); } catch (e) {}
+    }
     try {
         Object.keys(window).forEach(function(k) {
             if (k.indexOf('__viewport_scroll_clip_') === 0) {
@@ -488,6 +494,9 @@ window.__locationCancel = function() {
     }
     if (typeof window.__planetMapDestroy === 'function') {
         try { window.__planetMapDestroy(); } catch (e) {}
+    }
+    if (typeof window.__tileMapDestroy === 'function') {
+        try { window.__tileMapDestroy(); } catch (e) {}
     }
     try {
         Object.keys(window).forEach(function(k) {
@@ -563,10 +572,10 @@ window.__locationCancel = function() {
     }
     if (window.modalDynamicElements) window.modalDynamicElements[modalUid] = [];
 
-    // Figli async (immagine mappa, linee) non tracciati: distruggi per prefisso
+    // Figli async (immagine mappa, linee, tile) non tracciati: distruggi per prefisso
     try {
         Object.keys(shapes).forEach(function(uid) {
-            if (uid.indexOf('pl_map_') === 0 || uid.indexOf('pl_sel_') === 0 || uid.indexOf('pl_detail_') === 0 || uid.indexOf('pl_conf_') === 0) {
+            if (uid.indexOf('pl_map_') === 0 || uid.indexOf('pl_sel_') === 0 || uid.indexOf('pl_detail_') === 0 || uid.indexOf('pl_conf_') === 0 || uid.indexOf('pl_tile_') === 0) {
                 try { destroyShapeCancel(shapes[uid]); } catch (e) {}
                 delete shapes[uid];
                 delete objects[uid];

@@ -64,6 +64,7 @@ use App\Custom\Draw\Complex\StarSystemDraw;
 use App\Custom\Draw\Complex\ScrollViewportDraw;
 use App\Models\Star;
 use App\Models\Planet;
+use App\Models\Region;
 use App\Custom\Draw\Complex\BarGeneDraw;
 use App\Custom\Draw\Primitive\MultiLine;
 use App\Custom\Manipulation\ObjectUpdate;
@@ -1058,9 +1059,115 @@ class GameController extends Controller
             $items[] = $btnItem->buildJson();
         }
 
+        // La griglia tile = dimensioni canvas immagine (region->width/height tile da 40px)
+        $tilesData = [];
+        $tileW = max(1, (int) ($region?->width ?? 1));
+        $tileH = max(1, (int) ($region?->height ?? 1));
+        if ($region && $region->filename) {
+            $jsonContent = Storage::disk('regions')->get($region->id . '/' . $region->filename);
+            $map = json_decode($jsonContent, true);
+            $entries = Region::normalizeMap($map);
+            $tileIds = array_values(array_unique(array_filter(array_map(fn($e) => $e['tile_id'] ?? null, $entries))));
+            $tiles = Tile::whereIn('id', $tileIds)->get()->keyBy('id');
+            foreach ($entries as $e) {
+                $tid = $e['tile_id'] ?? null;
+                if (!$tid) continue;
+                $t = $tiles->get($tid);
+                $tileImg = Storage::disk('public')->exists('tiles/' . $tid . '.png')
+                    ? '/storage/tiles/' . $tid . '.png'
+                    : null;
+                $tilesData[] = [
+                    'i' => $e['i'],
+                    'j' => $e['j'],
+                    'tile_id' => $tid,
+                    'name' => $t?->name,
+                    'color' => $t?->color,
+                    'image' => $tileImg,
+                    'liquid' => ((int) ($t?->type ?? 0) === 1),
+                ];
+            }
+        }
+
+        // Viewport scrollabile con immagine regione + griglia bianca (tile cliccabili)
+        $tileViewport = new ScrollViewportDraw('pl_tile_viewport');
+        $tileViewport->setOrigin(400, 210);
+        $tileViewport->setSize(800, 280);
+        $tileViewport->setColor(0xFFFFFF);
+        $tileViewport->setBorderColor(0xCBD5E1);
+        $tileViewport->setBorderWidth(1);
+        $tileViewport->setBorderRadius(8);
+        $tileViewport->setBaseZIndex($zBase + 20);
+
+        $tileViewport->setExtraAttribute('tile_grid_w', $tileW);
+        $tileViewport->setExtraAttribute('tile_grid_h', $tileH);
+
+        $regionImg = $region?->modified_image ?: ($region?->original_image ?? null);
+        $hasRegionImg = $region && $regionImg && Storage::disk('map_tile')->exists($region->id . '/' . $regionImg);
+
+        if ($hasRegionImg) {
+            $imgPath = Storage::disk('map_tile')->path($region->id . '/' . $regionImg);
+            $size = @getimagesize($imgPath);
+            $realW = $size ? (int) $size[0] : 800;
+            $realH = $size ? (int) $size[1] : 800;
+            $scale = min(1.0, 4096 / max($realW, $realH));
+            $imgW = (int) round($realW * $scale);
+            $imgH = (int) round($realH * $scale);
+            $imgX = 400;
+            $imgY = 210;
+
+            $mapImg = new Image('pl_tile_img');
+            $mapImg->setSrc(Storage::disk('map_tile')->url($region->id . '/' . $regionImg));
+            $mapImg->setOrigin($imgX, $imgY);
+            $mapImg->setSize($imgW, $imgH);
+            $tileViewport->addChild($mapImg);
+
+            // Griglia bianca tra i tile (sopra l'immagine)
+            for ($i = 1; $i < $tileW; $i++) {
+                $line = new Rectangle('pl_tile_vline_' . $i);
+                $line->setOrigin($imgX + (int) round($imgW * $i / $tileW), $imgY);
+                $line->setSize(2, $imgH);
+                $line->setColor(0xFFFFFF);
+                $tileViewport->addChild($line);
+            }
+            for ($j = 1; $j < $tileH; $j++) {
+                $line = new Rectangle('pl_tile_hline_' . $j);
+                $line->setOrigin($imgX, $imgY + (int) round($imgH * $j / $tileH));
+                $line->setSize($imgW, 2);
+                $line->setColor(0xFFFFFF);
+                $tileViewport->addChild($line);
+            }
+        } else {
+            $placeholder = new Text('pl_tile_placeholder');
+            $placeholder->setCenterAnchor(true);
+            $placeholder->setOrigin(800, 400);
+            $placeholder->setText('Mappa regione non ancora generata');
+            $placeholder->setColor(0x64748B);
+            $placeholder->setFontSize(14);
+            $placeholder->setFontFamily(\App\Helper\Helper::DEFAULT_FONT_FAMILY);
+            $tileViewport->addChild($placeholder);
+        }
+
+        $tileViewport->build();
+        foreach ($tileViewport->getDrawItems() as $vItem) {
+            $vItem->addAttributes('tab_uid', 'luogo');
+            $items[] = $vItem->buildJson();
+        }
+
+        $starId = (int) ($planet->zonePlanets->first()?->zone?->star_id ?? 0);
+        $regionData = ['id' => $region?->id, 'name' => $region?->name, 'w' => $tileW, 'h' => $tileH];
+        $planetData = ['id' => $planet->id, 'name' => $planet->name];
+
+        $tileClickJs = file_get_contents(resource_path('js/function/modal/region_tile_click.blade.php'));
+        $tileClickJs .= "\n" . file_get_contents(resource_path('js/function/modal/region_tile_confirm.blade.php'));
+        $tileClickJs = str_replace('__TILES_JSON__', json_encode($tilesData), $tileClickJs);
+        $tileClickJs = str_replace('__REGION_JSON__', json_encode($regionData), $tileClickJs);
+        $tileClickJs = str_replace('__PLANET_JSON__', json_encode($planetData), $tileClickJs);
+        $tileClickJs = str_replace('__STAR_ID__', (string) $starId, $tileClickJs);
+
         return response()->json([
             'success' => true,
             'items' => $items,
+            'init_js' => $tileClickJs,
         ]);
     }
 

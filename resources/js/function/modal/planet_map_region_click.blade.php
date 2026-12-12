@@ -375,6 +375,13 @@
                 if (typeof window[fnName] === 'function') {
                     window[fnName](res.items);
                 }
+                if (res.init_js) {
+                    try {
+                        (new Function(res.init_js))();
+                    } catch (e) {
+                        console.error('[Location] region_confirm init_js errore', e);
+                    }
+                }
             },
             error: function (xhr) {
                 console.error('[Location] region_confirm errore', xhr && xhr.status);
@@ -384,16 +391,30 @@
 
     // Torna indietro dalla terza tab: tab Region con selezione attiva
     window.__planetMapBackToRegion = function () {
-        // Pulisci gli item della card di conferma (pl_conf_*)
+        // Pulisci gli item JS della mappa tile (hit-area, bordi, card tile)
+        if (typeof window.__tileMapDestroy === 'function') {
+            try { window.__tileMapDestroy(); } catch (e) {}
+        }
+        // Pulisci gli item della terza tab (pl_conf_* card conferma + pl_tile_* viewport/immagine/linee)
         var dyn = (window.modalDynamicElements && window.modalDynamicElements[window.__locationModalUid]) || [];
         for (var i = dyn.length - 1; i >= 0; i--) {
             var uid = dyn[i];
-            if (uid.indexOf('pl_conf_') !== 0) continue;
+            if (uid.indexOf('pl_conf_') !== 0 && uid.indexOf('pl_tile_') !== 0) continue;
             try { destroyShape(shapes[uid]); } catch (e) {}
             delete shapes[uid];
             delete objects[uid];
             dyn.splice(i, 1);
         }
+        // Figli async non tracciati (immagine tile)
+        try {
+            Object.keys(shapes).forEach(function(uid) {
+                if (uid.indexOf('pl_tile_') === 0) {
+                    try { destroyShape(shapes[uid]); } catch (e) {}
+                    delete shapes[uid];
+                    delete objects[uid];
+                }
+            });
+        } catch (e) {}
 
         if (typeof window.slSetTabState === 'function') {
             window.slSetTabState('luogo', true);
