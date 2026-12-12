@@ -89,12 +89,14 @@ window['__name__'] = function() {
         clipMask.endFill();
         clipMask.renderable = false;
         maskLayer.addChild(clipMask);
+        // Traccia la maschera per pulirla quando il viewport viene distrutto
+        window['__viewport_scroll_clip_' + viewportUid] = clipMask;
     }
     function applyClipMasks() {
-        if (!clipMask) return;
+        if (!clipMask || clipMask.destroyed) return;
         childUids.forEach(function(uid) {
             const s = shapes[uid];
-            if (s && s.mask !== clipMask) {
+            if (s && !s.destroyed && s.mask !== clipMask) {
                 s.mask = clipMask;
             }
         });
