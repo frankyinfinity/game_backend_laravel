@@ -93,6 +93,11 @@ window['__name__'] = function() {
     window['__modal_scroll_drag_' + modalUid] = null;
     window.__disableGlobalPan = false;
 
+    // Pulizia elementi JS della location modal (strike tab, lucchetti, annulla, check, mappa)
+    if (typeof window.__locationModalCleanup === 'function') {
+        try { window.__locationModalCleanup(); } catch (e) {}
+    }
+
     // Reset entity body grid and clear zone borders if the modal has them
     var resetGridFn = window['resetEntityBodyGrid_' + modalUid];
     if (typeof resetGridFn === 'function') {

@@ -393,6 +393,76 @@ window['clickLocationStar'] = function(cellUid) {
     });
 };
 
+// Pulizia degli elementi JS della location modal (strike tab, lucchetti,
+// pulsante annulla, check, mappa) - chiamata alla chiusura della modal (X).
+window.__locationModalCleanup = function() {
+    if (window.__slDetailRaf) {
+        cancelAnimationFrame(window.__slDetailRaf);
+        window.__slDetailRaf = null;
+    }
+    if (window.__slStrikes) {
+        Object.keys(window.__slStrikes).forEach(function(t) {
+            var g = window.__slStrikes[t];
+            try {
+                if (g && !g.destroyed) {
+                    if (g.parent && typeof g.parent.removeChild === 'function') g.parent.removeChild(g);
+                    if (g.destroy) g.destroy();
+                }
+            } catch (e) {}
+        });
+        window.__slStrikes = {};
+    }
+    if (window.__slStarLocks) {
+        window.__slStarLocks.forEach(function(o) {
+            try {
+                if (o && !o.destroyed) {
+                    if (o.parent && typeof o.parent.removeChild === 'function') o.parent.removeChild(o);
+                    if (o.destroy) o.destroy();
+                }
+            } catch (e) {}
+        });
+        window.__slStarLocks = [];
+    }
+    if (window.__slCancelBtn) {
+        try {
+            if (!window.__slCancelBtn.destroyed) {
+                if (window.__slCancelBtn.parent && typeof window.__slCancelBtn.parent.removeChild === 'function') window.__slCancelBtn.parent.removeChild(window.__slCancelBtn);
+                window.__slCancelBtn.destroy();
+            }
+        } catch (e) {}
+        window.__slCancelBtn = null;
+    }
+    if (window.__slStarCheck) {
+        try {
+            if (!window.__slStarCheck.destroyed) {
+                if (window.__slStarCheck.parent && typeof window.__slStarCheck.parent.removeChild === 'function') window.__slStarCheck.parent.removeChild(window.__slStarCheck);
+                window.__slStarCheck.destroy();
+            }
+        } catch (e) {}
+        window.__slStarCheck = null;
+    }
+    if (typeof window.__planetMapDestroy === 'function') {
+        try { window.__planetMapDestroy(); } catch (e) {}
+    }
+    try {
+        Object.keys(window).forEach(function(k) {
+            if (k.indexOf('__viewport_scroll_clip_') === 0) {
+                var m = window[k];
+                try {
+                    if (m && !m.destroyed) {
+                        if (m.parent && typeof m.parent.removeChild === 'function') m.parent.removeChild(m);
+                        if (m.destroy) m.destroy();
+                    }
+                } catch (e) {}
+                window[k] = null;
+            }
+        });
+    } catch (e) {}
+    window.__slSelectedStarId = null;
+    window.slTabLocked = { pianeta: false, region: true, luogo: true };
+    window.slActiveTab = 'pianeta';
+};
+
 // Annulla la selezione stella: pulisce TUTTO (anche la griglia) e ridisegna
 // da capo chiamando select_location_items (come all'apertura della modal).
 window.__locationCancel = function() {
