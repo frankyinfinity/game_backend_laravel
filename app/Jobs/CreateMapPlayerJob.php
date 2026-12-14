@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Map;
 use App\Models\MapDetail;
+use App\Models\MapDetailTile;
 use App\Models\Planet;
 use App\Models\Region;
 use App\Models\Star;
@@ -77,7 +78,10 @@ class CreateMapPlayerJob implements ShouldQueue
         // Per ogni regione del pianeta: crea MapDetail e clona l'immagine
         $regions = $planet->regions()->get();
         foreach ($regions as $region) {
-            $this->createMapDetail($map, $region);
+            $detail = $this->createMapDetail($map, $region);
+            if ($detail) {
+                $this->populateMapDetailTiles($detail, $region);
+            }
         }
 
         Log::debug('[CreateMapPlayerJob] map creata', [
@@ -89,7 +93,7 @@ class CreateMapPlayerJob implements ShouldQueue
         return $map;
     }
 
-    private function createMapDetail(Map $map, Region $region): void
+    private function createMapDetail(Map $map, Region $region): ?MapDetail
     {
         $detail = new MapDetail();
         $detail->map_id = $map->id;
@@ -124,6 +128,57 @@ class CreateMapPlayerJob implements ShouldQueue
                     'region_id' => $region->id,
                     'path' => $sourcePath,
                 ]);
+            }
+        }
+
+        return $detail;
+    }
+
+    /**
+     * Popola MapDetailTile per ogni tile della regione (json_coordinates escluso).
+     * Replica la logica di PlayerCreatedJob::populateBirthRegionDetailData:
+     * foreach su TUTTA la griglia (height × width); per ogni cella usa l'entry
+     * della mappa se presente, altrimenti il tile default del climate.
+     */
+    private function populateMapDetailTiles(MapDetail $detail, Region $region): void
+    {
+        $gridH = (int) ($region->height ?? 0);
+        $gridW = (int) ($region->width ?? 0);
+        if ($gridH <= 0 || $gridW <= 0) {
+            return;
+        }
+
+        // Lookup delle entry della mappa per cella "i:j"
+        $entriesByKey = [];
+        if ($region->filename) {
+            $jsonContent = Storage::disk('regions')->get($region->id . '/' . $region->filename);
+            if ($jsonContent) {
+                $map = json_decode($jsonContent, true);
+                foreach (Region::normalizeMap($map) as $e) {
+                    $entriesByKey[$e['i'] . ':' . $e['j']] = $e;
+                }
+            }
+        }
+
+        // Tile default del climate della regione (come BirthClimate::default_tile)
+        $defaultTile = $region->climate && $region->climate->defaultTile
+            ? $region->climate->defaultTile->toArray()
+            : null;
+
+        for ($ti = 0; $ti < $gridH; $ti++) {
+            for ($tj = 0; $tj < $gridW; $tj++) {
+                $entry = $entriesByKey[$ti . ':' . $tj] ?? null;
+                $tileData = $entry['tile'] ?? $defaultTile;
+                $generatorData = $entry['generator'] ?? null;
+
+                $tile = new MapDetailTile();
+                $tile->map_detail_id = $detail->id;
+                $tile->tile_i = $ti;
+                $tile->tile_j = $tj;
+                $tile->json_tile = $tileData;
+                $tile->json_generator = $generatorData;
+                $tile->json_coordinates = null;
+                $tile->save();
             }
         }
     }
