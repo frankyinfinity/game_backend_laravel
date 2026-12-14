@@ -61,6 +61,14 @@ return [
             'throw' => false,
         ],
 
+        'map_detail_image' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public/map_detail_image'),
+            'url' => env('STATIC_URL', env('APP_URL')).'/storage/map_detail_image',
+            'visibility' => 'public',
+            'throw' => false,
+        ],
+
         'elements' => [
             'driver' => 'local',
             'root' => storage_path('app/uploads/elements'),
