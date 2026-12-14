@@ -5,9 +5,11 @@ namespace App\Jobs;
 use App\Models\Map;
 use App\Models\MapDetail;
 use App\Models\MapDetailTile;
+use App\Models\MapDetailTileElement;
 use App\Models\Planet;
 use App\Models\Region;
 use App\Models\Star;
+use App\Models\FamilyTileDiffusion;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -24,6 +26,8 @@ use Illuminate\Support\Facades\Storage;
 class CreateMapPlayerJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    private array $diffusionCache = [];
 
     public function __construct(
         public array $payload
@@ -179,7 +183,66 @@ class CreateMapPlayerJob implements ShouldQueue
                 $tile->json_generator = $generatorData;
                 $tile->json_coordinates = null;
                 $tile->save();
+
+                $this->populateMapDetailTileElements($tile);
             }
+        }
+    }
+
+    /**
+     * Popola MapDetailTileElement per un MapDetailTile, replicando la logica di
+     * PlayerCreatedJob::populateBirthRegionDetailData: dal family_tile_id del tile
+     * si leggono le FamilyTileDiffusion e per ognuna si crea un elemento con
+     * quantity random tra from/to (skip se 0).
+     */
+    private function populateMapDetailTileElements(MapDetailTile $tile): void
+    {
+        $tileData = is_string($tile->json_tile) ? json_decode($tile->json_tile, true) : $tile->json_tile;
+        $familyTileId = is_array($tileData) ? ($tileData['family_tile_id'] ?? null) : $tileData;
+
+        if (!$familyTileId) {
+            return;
+        }
+
+        // Cache per family_tile_id per evitare query ripetute
+        if (!isset($this->diffusionCache[$familyTileId])) {
+            $this->diffusionCache[$familyTileId] = FamilyTileDiffusion::where('family_tile_id', $familyTileId)->get();
+        }
+        $diffusions = $this->diffusionCache[$familyTileId];
+
+        foreach ($diffusions as $diffusion) {
+            $quantity = rand((int) $diffusion->from, (int) $diffusion->to);
+            if ($quantity === 0) {
+                continue;
+            }
+
+            $jsonElement = null;
+            if ($diffusion->chimical_element_id) {
+                $element = $diffusion->chimicalElement;
+                $jsonElement = $element ? [
+                    'id' => $element->id,
+                    'name' => $element->name,
+                    'symbol' => $element->symbol,
+                ] : null;
+            } elseif ($diffusion->complex_chimical_element_id) {
+                $element = $diffusion->complexChimicalElement;
+                $jsonElement = $element ? [
+                    'id' => $element->id,
+                    'name' => $element->name,
+                    'symbol' => $element->symbol,
+                ] : null;
+            }
+
+            if (!$jsonElement) {
+                continue;
+            }
+
+            $element = new MapDetailTileElement();
+            $element->map_detail_tile_id = $tile->id;
+            $element->json_chimical_element_id = $diffusion->chimical_element_id ? $jsonElement : null;
+            $element->json_complex_chimical_element_id = $diffusion->complex_chimical_element_id ? $jsonElement : null;
+            $element->quantity = $quantity;
+            $element->save();
         }
     }
 }
