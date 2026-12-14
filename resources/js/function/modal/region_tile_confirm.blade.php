@@ -13,6 +13,7 @@ window.__tileMapConfirmFinal = function () {
         return;
     }
     var payload = {
+        player_id: (typeof window.playerId !== 'undefined' && window.playerId) ? window.playerId : null,
         star_id: data.star_id !== undefined ? data.star_id : null,
         planet_id: data.planet_id !== undefined ? data.planet_id : null,
         region_id: data.region_id !== undefined ? data.region_id : null,

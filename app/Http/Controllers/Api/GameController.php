@@ -65,6 +65,7 @@ use App\Custom\Draw\Complex\ScrollViewportDraw;
 use App\Models\Star;
 use App\Models\Planet;
 use App\Models\Region;
+use App\Models\Map;
 use App\Custom\Draw\Complex\BarGeneDraw;
 use App\Custom\Draw\Primitive\MultiLine;
 use App\Custom\Manipulation\ObjectUpdate;
@@ -546,14 +547,77 @@ class GameController extends Controller
      */
     public function testLocationDebug(Request $request): \Illuminate\Http\JsonResponse
     {
-        \Illuminate\Support\Facades\Log::debug('[TestLocationDebug] payload ricevuto', [
+        $raw = $request->input('field_location_json');
+        $payload = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : []);
+
+        Log::debug('[TestLocationDebug] payload ricevuto', [
             'all' => $request->all(),
-            'location_json' => $request->input('field_location_json'),
+            'location_json' => $raw,
+            'parsed' => $payload,
+        ]);
+
+        $playerId = $payload['player_id'] ?? null;
+        $starId = $payload['star_id'] ?? null;
+        $planetId = $payload['planet_id'] ?? null;
+        $regionId = $payload['region_id'] ?? null;
+
+        if (!$playerId || !$planetId) {
+            return response()->json([
+                'success' => false,
+                'debug' => true,
+                'error' => 'player_id e planet_id sono obbligatori',
+                'received' => $request->all(),
+            ]);
+        }
+
+        $planet = Planet::find($planetId);
+        if (!$planet) {
+            return response()->json([
+                'success' => false,
+                'debug' => true,
+                'error' => 'Pianeta non trovato',
+                'planet_id' => $planetId,
+            ]);
+        }
+
+        $star = $starId ? Star::find($starId) : null;
+
+        // Crea il record Map
+        $map = new Map();
+        $map->player_id = (int) $playerId;
+        $map->grid_width = (int) ($planet->planet_region_width ?? 0);
+        $map->grid_height = (int) ($planet->planet_region_height ?? 0);
+        $map->json_star = $star ? $star->toArray() : null;
+        $map->json_planet = $planet->toArray();
+        $map->image = '';
+        $map->save();
+
+        // Clona l'immagine unica del pianeta (planet_maps/{planet_id}.png) sul disk map_image
+        $sourcePath = Storage::disk('planet_maps')->path($planet->id . '.png');
+        $filename = $map->id . '.png';
+        $destPath = Storage::disk('map_image')->path($filename);
+
+        if (is_file($sourcePath)) {
+            if (!is_dir(dirname($destPath))) {
+                mkdir(dirname($destPath), 0755, true);
+            }
+            copy($sourcePath, $destPath);
+            $map->image = $filename;
+            $map->save();
+        } else {
+            Log::warning('[TestLocationDebug] immagine pianeta non trovata', ['path' => $sourcePath]);
+        }
+
+        Log::debug('[TestLocationDebug] map creata', [
+            'map_id' => $map->id,
+            'image' => $map->image,
         ]);
 
         return response()->json([
             'success' => true,
             'debug' => true,
+            'map_id' => $map->id,
+            'image' => $map->image,
             'received' => $request->all(),
         ]);
     }

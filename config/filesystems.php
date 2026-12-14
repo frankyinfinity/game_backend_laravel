@@ -53,6 +53,14 @@ return [
             'throw' => false,
         ],
 
+        'map_image' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public/map_image'),
+            'url' => env('STATIC_URL', env('APP_URL')).'/storage/map_image',
+            'visibility' => 'public',
+            'throw' => false,
+        ],
+
         'elements' => [
             'driver' => 'local',
             'root' => storage_path('app/uploads/elements'),
