@@ -3,6 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Custom\Draw\Complex\SelectLocationDraw;
+use App\Custom\Draw\Complex\ButtonDraw;
+use App\Custom\Draw\Complex\Form\InputDraw;
+use App\Custom\Action\ActionForm;
+use App\Custom\Colors;
 use App\Custom\Manipulation\ObjectCache;
 use App\Custom\Manipulation\ObjectClear;
 use App\Custom\Manipulation\ObjectDraw;
@@ -60,7 +64,29 @@ class TestDrawCommand extends Command
             $drawItems[] = (new ObjectDraw($slItem->buildJson(), $sessionId))->get();
         }
 
-        $this->info("Generated " . count($drawItems) . " test draw items (SelectLocationDraw).");
+        // Form collegato all'InputDraw nascosto della SelectLocationDraw:
+        // usa il submit function di default (click_button_form) verso l'API di test.
+        $ghostInput = new InputDraw('select_location_input', $sessionId);
+        $ghostInput->setName('location_json');
+
+        $submitButton = new ButtonDraw('location_form_submit_button');
+        $submitButton->setOrigin(50, 220);
+        $submitButton->setSize(200, 44);
+        $submitButton->setString('Invia JSON');
+        $submitButton->setColorButton(Colors::BLUE);
+        $submitButton->setColorString(Colors::WHITE);
+        $submitButton->setTextFontSize(16);
+
+        $actionForm = new ActionForm();
+        $actionForm->setInput($ghostInput);
+        $actionForm->setUrlRequest('/api/game/test_location_debug');
+        $actionForm->setButton($submitButton);
+
+        foreach ($submitButton->getDrawItems() as $formItem) {
+            $drawItems[] = (new ObjectDraw($formItem->buildJson(), $sessionId))->get();
+        }
+
+        $this->info("Generated " . count($drawItems) . " test draw items (SelectLocationDraw + form).");
 
         ObjectCache::flush($sessionId);
 

@@ -3,6 +3,7 @@
 namespace App\Custom\Draw\Complex;
 
 use App\Helper\Helper;
+use App\Custom\Draw\Complex\Form\InputDraw;
 use Illuminate\Support\Str;
 
 /**
@@ -148,10 +149,60 @@ class SelectLocationDraw
         $jsAddElementsToModal = file_get_contents(resource_path('js/function/modal/add_elements_to_modal.blade.php'));
         $jsOpenModal = str_replace('// __INCLUDE_ADD_ELEMENTS_TO_MODAL__', $jsAddElementsToModal, $jsOpenModal);
 
+        // Funzione di restore (riporta Locazione allo stato iniziale): la definiamo
+        // una volta appendendola al js di apertura modal (eseguito al primo click).
+        $jsCancelFn = file_get_contents(resource_path('js/function/modal/location_confirm_cancel.blade.php'));
+        $jsOpenModal .= "\n" . $jsCancelFn;
         $jsOpenModal = Helper::setCommonJsCode($jsOpenModal, Str::random(20));
         $button->setOnClick($jsOpenModal);
         $button->build();
 
-        $this->drawItems = array_merge($modal->getDrawItems(), $button->getDrawItems());
+        // InputDraw sotto il pulsante: mostra il JSON della selezione confermata
+        $inputUid = $this->uid . '_input';
+        $input = new InputDraw($inputUid, '');
+        $input->setName('location_json');
+        $input->setRequired(false);
+        $input->setTitle('');
+        $input->setOrigin($this->x, $this->y + $this->height + 12);
+        $input->setSize(500, 44);
+        $input->setBackgroundColor(0xFFFFFF);
+        $input->setBorderColor(0xCBD5E1);
+        $input->setBorderThickness(1);
+        $input->setBoxIconColor(0xE2E8F0);
+        $input->setBoxIconTextColor(0x64748B);
+        $input->setValueColor(0x111827);
+        $input->setValue('');
+        $input->build();
+
+        // Pulsante "Annulla" rosso a destra del pulsante Locazione (nascosto finche' non serve)
+        $cancelUid = $this->uid . '_cancel_button';
+        $cancel = new ButtonDraw($cancelUid);
+        $cancel->setOrigin($this->x + $this->width + 12, $this->y);
+        $cancel->setSize(110, $this->height);
+        $cancel->setString('Annulla');
+        $cancel->setColorButton(0xDC2626);
+        $cancel->setColorString(0xFFFFFF);
+        $cancel->setTextFontSize($this->textFontSize);
+        $cancel->setTextFontFamily(Helper::DEFAULT_FONT_FAMILY);
+        $cancel->setRenderable(false); // visibile solo dopo una conferma
+        $jsCancel = "window.__locationConfirmCancel && window.__locationConfirmCancel();";
+        $cancel->setOnClick($jsCancel);
+        $cancel->build();
+
+        // InputDraw restituisce array gia' buildJson(): li wrappa in oggetti
+        // con buildJson() per uniformare con modal/button/cancel (oggetti BasicDraw).
+        $inputItems = array_map(function (array $arr) {
+            // Input nascosto: resta nel draw per il form, ma non e' visibile
+            if (isset($arr['attributes']) && is_array($arr['attributes'])) {
+                $arr['attributes']['renderable'] = false;
+            }
+            return new class($arr) {
+                private array $arr;
+                public function __construct(array $arr) { $this->arr = $arr; }
+                public function buildJson(): array { return $this->arr; }
+            };
+        }, $input->getDrawItems());
+
+        $this->drawItems = array_merge($modal->getDrawItems(), $button->getDrawItems(), $inputItems, $cancel->getDrawItems());
     }
 }

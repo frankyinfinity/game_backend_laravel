@@ -542,6 +542,23 @@ class GameController extends Controller
     }
 
     /**
+     * Endpoint di test per il form della SelectLocationDraw: logga debug e restituisce ok.
+     */
+    public function testLocationDebug(Request $request): \Illuminate\Http\JsonResponse
+    {
+        \Illuminate\Support\Facades\Log::debug('[TestLocationDebug] payload ricevuto', [
+            'all' => $request->all(),
+            'location_json' => $request->input('field_location_json'),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'debug' => true,
+            'received' => $request->all(),
+        ]);
+    }
+
+    /**
      * Items da disegnare per la SelectLocationDraw.
      * GridDraw a sinistra: una riga per ogni stella che ha almeno un pianeta
      * in stato COMPLETED (ultimo stato), con cerchio colorato + nome.
