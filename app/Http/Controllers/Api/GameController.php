@@ -315,14 +315,34 @@ class GameController extends Controller
         $inputPassword->setBoxIconTextColor(Colors::BLACK);
         $inputPassword->build();
 
-        //Input Name Specie
-        $x = $oldX;
+        //Seconda riga: prima locazione e assembler, poi nome specie
         $y += $heightInput + ($heightInput);
+        $inputBoxY = $y + 25;
+        $buttonY = $inputBoxY - 12;
+
+        //SelectLocationDraw (selezione star/planet/region/tile) per primo
+        $selectLocation = new SelectLocationDraw('select_location', $playerId);
+        $selectLocation->setOrigin($oldX, $buttonY);
+        $selectLocation->setSize(160, 40);
+        $selectLocation->setModalSize(1240, 710);
+        $selectLocation->setScreenSize(1280, 720);
+        $selectLocation->setModalOrigin($oldX, $buttonY);
+        $selectLocation->build();
+
+        //EntityAssemblerDraw accanto alla locazione (stessa distanza originale: +160+12+110+30)
+        $assemblerButtonX = $oldX + 160 + 12 + 110 + 30;
+        $assembler = new EntityAssemblerDraw('register_assembler_button');
+        $assembler->setOrigin($assemblerButtonX - 20, $buttonY - 20);
+        $assembler->setBorderRadius(8);
+        $assembler->build();
+
+        //Input Name Specie sotto al terzo input (Password, x = oldX + 2*(width+gap))
+        $nameSpecieX = $oldX + 2 * ($widthInput + ($widthInput / 10));
         $inputNameSpecie = new InputDraw(Str::random(20), $sessionId);
         $inputNameSpecie->setName('name_specie');
         $inputNameSpecie->setRequired(true);
         $inputNameSpecie->setTitle('Nome Specie');
-        $inputNameSpecie->setOrigin($x, $y);
+        $inputNameSpecie->setOrigin($nameSpecieX, $y);
         $inputNameSpecie->setSize($widthInput, $heightInput);
         $inputNameSpecie->setBorderThickness(2);
         $inputNameSpecie->setBorderColor(Colors::DARK_GRAY);
@@ -331,24 +351,6 @@ class GameController extends Controller
         $inputNameSpecie->setBoxIconColor(Colors::LIGHT_GRAY);
         $inputNameSpecie->setBoxIconTextColor(Colors::BLACK);
         $inputNameSpecie->build();
-
-        //SelectLocationDraw (selezione star/planet/region/tile) accanto a name_specie
-        //Allineato all'input box (y+25 = sotto la label), non alla label
-        $inputBoxY = $y + 25;
-        $x = $oldX + $widthInput + ($widthInput / 10);
-        $selectLocation = new SelectLocationDraw('select_location', $playerId);
-        $selectLocation->setOrigin($x, $inputBoxY);
-        $selectLocation->setSize(160, 40);
-        $selectLocation->setModalSize(1240, 710);
-        $selectLocation->setScreenSize(1280, 720);
-        $selectLocation->build();
-
-        //EntityAssemblerDraw visibile subito (non dopo la select del pianeta)
-        $assemblerX = $x + 160 + 12 + 110 + 30;
-        $assembler = new EntityAssemblerDraw('register_assembler_button');
-        $assembler->setOrigin($assemblerX - 20, $inputBoxY - 20);
-        $assembler->setBorderRadius(8);
-        $assembler->build();
 
         //Ghost Input per location_json (collegato all'InputDraw nascosto della SelectLocationDraw)
         $locationInput = new InputDraw('select_location_input', $sessionId);
@@ -414,11 +416,9 @@ class GameController extends Controller
             $drawItems[] = $objectDraw->get();
         }
 
-        $y += 125;
-
         $loginButton = new ButtonDraw('register_login_button');
         $loginButton->setSize($widthInput, $heightInput);
-        $loginButton->setOrigin($oldX, $y);
+        $loginButton->setOrigin($oldX + $widthInput + ($widthInput / 10), $y);
         $loginButton->setString('Torna al Login');
         $loginButton->setColorButton(Colors::RED);
         $loginButton->setColorString(Colors::WHITE);
