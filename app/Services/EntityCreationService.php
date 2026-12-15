@@ -106,9 +106,9 @@ class EntityCreationService
             throw new RuntimeException("Nessuna specie LUCA trovata per il player {$player->id}");
         }
 
-        // La birth region del player deve esistere (impostata durante il register)
-        if (empty($player->birth_region_id)) {
-            throw new RuntimeException("Nessuna birth region trovata per il player {$player->id}");
+        // Il map_detail del player deve esistere (impostato durante il register)
+        if (empty($player->map_detail_id)) {
+            throw new RuntimeException("Nessun map_detail trovato per il player {$player->id}");
         }
 
         Log::info('EntityCreationService: creazione entity con tutte le tabelle', [
@@ -122,7 +122,7 @@ class EntityCreationService
             // entities
             $entity = Entity::query()->create([
                 'specie_id'       => $specie->id,
-                'birth_region_id' => $player->birth_region_id,
+                'map_detail_id'   => $player->map_detail_id,
                 'uid'             => uniqid('', true),
                 'tile_i'          => $i,
                 'tile_j'          => $j,
@@ -264,7 +264,7 @@ class EntityCreationService
             // entities
             $entity = Entity::query()->create([
                 'specie_id'       => $sourceEntity->specie_id,
-                'birth_region_id' => $sourceEntity->birth_region_id,
+                'map_detail_id'   => $sourceEntity->map_detail_id,
                 'uid'             => uniqid('', true),
                 'tile_i'          => $i,
                 'tile_j'          => $j,

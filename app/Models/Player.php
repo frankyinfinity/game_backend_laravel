@@ -27,6 +27,11 @@ class Player extends Model
         return $this->belongsTo(BirthRegion::class);
     }
 
+    public function mapDetail()
+    {
+        return $this->belongsTo(MapDetail::class, 'map_detail_id');
+    }
+
     public function species()
     {
         return $this->hasMany(Specie::class);

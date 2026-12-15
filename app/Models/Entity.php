@@ -9,7 +9,7 @@ class Entity extends Model
 {
     protected $fillable = [
         "specie_id",
-        "birth_region_id",
+        "map_detail_id",
         "uid",
         "tile_i",
         "tile_j",

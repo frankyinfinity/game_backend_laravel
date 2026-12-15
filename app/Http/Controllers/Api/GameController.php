@@ -90,6 +90,8 @@ use App\Jobs\GenerateMapJob;
 use App\Jobs\StopElementHasPositionContainersJob;
 use App\Jobs\StopPlayerContainersJob;
 use App\Custom\Draw\Complex\EntityDraw;
+use App\Custom\Draw\Complex\SelectLocationDraw;
+use App\Custom\Draw\Complex\EntityAssemblerDraw;
 use App\Services\BrainScheduleService;
 use App\Services\ObjectiveService;
 use App\Custom\Draw\Support\ScrollGroup;
@@ -331,73 +333,49 @@ class GameController extends Controller
         $inputNameSpecie->setBoxIconTextColor(Colors::BLACK);
         $inputNameSpecie->build();
 
-        //Input Tile I
-        $x += $widthInput + ($widthInput / 10);
-        $inputTileI = new InputDraw(Str::random(20), $sessionId);
-        $inputTileI->setName('tile_i');
-        $inputTileI->setRequired(true);
-        $inputTileI->setTitle('Tile I');
-        $inputTileI->setOrigin($x, $y);
-        $inputTileI->setSize($widthInput, $heightInput);
-        $inputTileI->setBorderThickness(2);
-        $inputTileI->setBorderColor(Colors::DARK_GRAY);
-        $inputTileI->setTitleColor(Colors::BLACK);
-        $inputTileI->setBackgroundColor(Colors::WHITE);
-        $inputTileI->setBoxIconColor(Colors::LIGHT_GRAY);
-        $inputTileI->setBoxIconTextColor(Colors::BLACK);
-        $inputTileI->setType(InputDraw::TYPE_NUMBER);
-        $inputTileI->build();
+        //SelectLocationDraw (selezione star/planet/region/tile) accanto a name_specie
+        //Allineato all'input box (y+25 = sotto la label), non alla label
+        $inputBoxY = $y + 25;
+        $x = $oldX + $widthInput + ($widthInput / 10);
+        $selectLocation = new SelectLocationDraw('select_location', $playerId);
+        $selectLocation->setOrigin($x, $inputBoxY);
+        $selectLocation->setSize(160, 40);
+        $selectLocation->setModalSize(1240, 710);
+        $selectLocation->setScreenSize(1280, 720);
+        $selectLocation->build();
 
-        //Input Tile J
-        $x += $widthInput + ($widthInput / 10);
-        $inputTileJ = new InputDraw(Str::random(20), $sessionId);
-        $inputTileJ->setName('tile_j');
-        $inputTileJ->setRequired(true);
-        $inputTileJ->setTitle('Tile J');
-        $inputTileJ->setOrigin($x, $y);
-        $inputTileJ->setSize($widthInput, $heightInput);
-        $inputTileJ->setBorderThickness(2);
-        $inputTileJ->setBorderColor(Colors::DARK_GRAY);
-        $inputTileJ->setTitleColor(Colors::BLACK);
-        $inputTileJ->setBackgroundColor(Colors::WHITE);
-        $inputTileJ->setBoxIconColor(Colors::LIGHT_GRAY);
-        $inputTileJ->setBoxIconTextColor(Colors::BLACK);
-        $inputTileJ->setType(InputDraw::TYPE_NUMBER);
-        $inputTileJ->build();
+        //EntityAssemblerDraw visibile subito (non dopo la select del pianeta)
+        $assemblerX = $x + 160 + 12 + 110 + 30;
+        $assembler = new EntityAssemblerDraw('register_assembler_button');
+        $assembler->setOrigin($assemblerX - 20, $inputBoxY - 20);
+        $assembler->setBorderRadius(8);
+        $assembler->build();
 
-        //Select Planet
-        $x = $oldX;
-        $y += $heightInput + ($heightInput);
-        $selectPlanet = new SelectDraw(Str::random(20), $sessionId);
-        $selectPlanet->setName('birth_planet_id');
-        $selectPlanet->setOptions($planets);
-        $selectPlanet->setOptionId('id');
-        $selectPlanet->setOptionText('name');
-        $selectPlanet->setOptionShowDisplay(2);
-        $selectPlanet->setRequired(true);
-        $selectPlanet->setTitle('Pianeta');
-        $selectPlanet->setOrigin($x, $y);
-        $selectPlanet->setSize($widthInput, $heightInput);
-        $selectPlanet->setBorderThickness(2);
-        $selectPlanet->setBorderColor(Colors::DARK_GRAY);
-        $selectPlanet->setTitleColor(Colors::BLACK);
-        $selectPlanet->setBackgroundColor(Colors::WHITE);
-        $selectPlanet->setBoxIconColor(Colors::LIGHT_GRAY);
-        $selectPlanet->setBoxIconTextColor(Colors::BLACK);
-        $selectPlanet->setOnChange(resource_path('js/function/entity/on_change_planet.blade.php'), [
-            '__x__' => $x,
-            '__y__' => $y,
-            '__width_input__' => $widthInput,
-            '__height_input__' => $heightInput,
-            '__name_input_uid__' => $inputName->getUid(),
-            '__email_input_uid__' => $inputEmail->getUid(),
-            '__password_input_uid__' => $inputPassword->getUid(),
-            '__name_specie_input_uid__' => $inputNameSpecie->getUid(),
-            '__tile_i_input_uid__' => $inputTileI->getUid(),
-            '__tile_j_input_uid__' => $inputTileJ->getUid(),
-            '__planet_select_uid__' => $selectPlanet->getUid(),
-        ]);
-        $selectPlanet->build();
+        //Ghost Input per location_json (collegato all'InputDraw nascosto della SelectLocationDraw)
+        $locationInput = new InputDraw('select_location_input', $sessionId);
+        $locationInput->setName('location_json');
+        $locationInput->setRequired(false);
+
+        //Action Form
+        $actionForm = new ActionForm();
+        $actionForm->setSubmitFunction(resource_path('js/function/register/on_submit_register.blade.php'));
+        $actionForm->setInput($inputName);
+        $actionForm->setInput($inputEmail);
+        $actionForm->setInput($inputPassword);
+        $actionForm->setInput($inputNameSpecie);
+        $actionForm->setInput($locationInput);
+        $actionForm->setInput($assembler->getActionFormInput($sessionId));
+
+        //Submit button
+        $y += 125;
+        $submitButton = new ButtonDraw('register_submit_button');
+        $submitButton->setSize(400, 50);
+        $submitButton->setOrigin($oldX, $y);
+        $submitButton->setString('Registrazione');
+        $submitButton->setColorButton(Colors::BLUE);
+        $submitButton->setColorString(Colors::WHITE);
+        $submitButton->setTextFontSize(22);
+        $actionForm->setButton($submitButton);
 
         $listItems = $inputName->getDrawItems();
         foreach ($listItems as $listItem) {
@@ -423,21 +401,17 @@ class GameController extends Controller
             $drawItems[] = $objectDraw->get();
         }
 
-        $listItems = $inputTileI->getDrawItems();
-        foreach ($listItems as $listItem) {
-            $objectDraw = new ObjectDraw($listItem, $sessionId);
+        foreach ($selectLocation->getDrawItems() as $slItem) {
+            $objectDraw = new ObjectDraw($slItem->buildJson(), $sessionId);
             $drawItems[] = $objectDraw->get();
         }
 
-        $listItems = $inputTileJ->getDrawItems();
-        foreach ($listItems as $listItem) {
-            $objectDraw = new ObjectDraw($listItem, $sessionId);
-            $drawItems[] = $objectDraw->get();
+        foreach ($assembler->getDrawItemsWithObjectDraw($sessionId) as $asmItem) {
+            $drawItems[] = $asmItem;
         }
 
-        $listItems = $selectPlanet->getDrawItems();
-        foreach ($listItems as $listItem) {
-            $objectDraw = new ObjectDraw($listItem, $sessionId);
+        foreach ($submitButton->getDrawItems() as $formItem) {
+            $objectDraw = new ObjectDraw($formItem->buildJson(), $sessionId);
             $drawItems[] = $objectDraw->get();
         }
 
@@ -445,7 +419,7 @@ class GameController extends Controller
 
         $loginButton = new ButtonDraw('register_login_button');
         $loginButton->setSize($widthInput, $heightInput);
-        $loginButton->setOrigin($x, $y);
+        $loginButton->setOrigin($oldX, $y);
         $loginButton->setString('Torna al Login');
         $loginButton->setColorButton(Colors::RED);
         $loginButton->setColorString(Colors::WHITE);
@@ -540,52 +514,6 @@ class GameController extends Controller
 
         return response()->json(['success' => true, 'items' => $items]);
 
-    }
-
-    /**
-     * Endpoint di test per il form della SelectLocationDraw: logga debug e restituisce ok.
-     */
-    public function testLocationDebug(Request $request): \Illuminate\Http\JsonResponse
-    {
-        $raw = $request->input('field_location_json');
-        $payload = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : []);
-
-        Log::debug('[TestLocationDebug] payload ricevuto', [
-            'all' => $request->all(),
-            'location_json' => $raw,
-            'parsed' => $payload,
-        ]);
-
-        $playerId = $payload['player_id'] ?? null;
-        $planetId = $payload['planet_id'] ?? null;
-
-        if (!$playerId || !$planetId) {
-            return response()->json([
-                'success' => false,
-                'debug' => true,
-                'error' => 'player_id e planet_id sono obbligatori',
-                'received' => $request->all(),
-            ]);
-        }
-
-        $map = \App\Jobs\CreateMapPlayerJob::dispatchSync($payload);
-
-        if (!$map) {
-            return response()->json([
-                'success' => false,
-                'debug' => true,
-                'error' => 'Creazione map fallita',
-                'received' => $request->all(),
-            ]);
-        }
-
-        return response()->json([
-            'success' => true,
-            'debug' => true,
-            'map_id' => $map->id,
-            'image' => $map->image,
-            'received' => $request->all(),
-        ]);
     }
 
     /**

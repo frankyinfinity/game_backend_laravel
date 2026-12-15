@@ -21,14 +21,12 @@ class AuthController extends Controller
             'password' => bcrypt($request->password),
         ]);
 
-        // Prepare registration data for the job
-        $registrationData = [
-            'birth_planet_id' => $request->birth_planet_id,
-            'birth_region_id' => $request->birth_region_id,
-            'name_specie' => $request->name_specie,
-            'tile_i' => intval($request->tile_i),
-            'tile_j' => intval($request->tile_j),
-        ];
+        // La SelectLocationDraw invia location_json con {star_id, planet_id, region_id, tile_i, tile_j}
+        $location = json_decode($request->location_json, true) ?: [];
+        $planetId = $location['planet_id'] ?? null;
+        $regionId = $location['region_id'] ?? null;
+        $tileI = intval($location['tile_i'] ?? 0);
+        $tileJ = intval($location['tile_j'] ?? 0);
 
         // Create Player with registration data
         $player = new Player;
@@ -50,6 +48,16 @@ class AuthController extends Controller
         $player->str_rule_chimical_element_ids = $ruleChimicalElementIds->implode(',');
 
         $player->save();
+
+        // Prepare registration data for the job (la Map viene creata dentro PlayerCreatedJob)
+        $registrationData = [
+            'star_id' => $location['star_id'] ?? null,
+            'planet_id' => $planetId,
+            'region_id' => $regionId,
+            'name_specie' => $request->name_specie,
+            'tile_i' => $tileI,
+            'tile_j' => $tileJ,
+        ];
 
         // Dispatch job with registration data
         PlayerCreatedJob::dispatch($player, $registrationData);

@@ -18,6 +18,11 @@ use App\Models\ComplexChimicalElement;
 use App\Models\FamilyTile;
 use App\Models\FamilyTileDiffusion;
 use App\Models\FamilyTileLimit;
+use App\Models\Map;
+use App\Models\MapDetail;
+use App\Models\MapDetailDiffusion;
+use App\Models\MapDetailLimit;
+use App\Models\MapDetailTile;
 use App\Models\Phase;
 use App\Models\PhaseColumn;
 use App\Models\PhaseColumnPlayer;
@@ -33,6 +38,7 @@ use App\Models\Region;
 use App\Models\RuleChimicalElement;
 use App\Models\Score;
 use App\Models\Specie;
+use App\Models\Star;
 use App\Models\Target;
 use App\Models\TargetHasScore;
 use App\Models\TargetHasScorePlayer;
@@ -49,6 +55,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class PlayerCreatedJob implements ShouldQueue
 {
@@ -85,8 +92,11 @@ class PlayerCreatedJob implements ShouldQueue
         $containerService = app(DockerContainerService::class);
         $containerService->ensurePlayerVolume($player);
 
+        // Crea la Map (Map, MapDetail, tile, elementi, limit, diffusion) e risolve map_detail_id
+        $mapDetailId = $this->createMapAndResolveDetailId($player);
+
         // Initialize player
-        $birthRegionIds = $this->initializePlayerWithRegistrationData($player);
+        $birthRegionIds = $this->initializePlayerWithRegistrationData($player, $mapDetailId);
         $this->populateBirthRegionLimits($player, $birthRegionIds);
         $this->populateBirthRegionDiffusions($player, $birthRegionIds);
         $this->populateBirthRegionDetailData($player, $birthRegionIds);
@@ -116,9 +126,346 @@ class PlayerCreatedJob implements ShouldQueue
     }
 
     /**
+     * Crea la Map per il player e risolve l'id del MapDetail corrispondente
+     * alla regione selezionata.
+     */
+    protected function createMapAndResolveDetailId(Player $player): ?int
+    {
+        $data = $this->registrationData;
+        $planetId = $data['planet_id'] ?? null;
+        $regionId = $data['region_id'] ?? null;
+
+        if (!$planetId) {
+            return null;
+        }
+
+        $map = $this->createPlayerMap($player, (int) $planetId, $data['star_id'] ?? null);
+
+        if (!$map || !$regionId) {
+            return null;
+        }
+
+        $mapDetail = MapDetail::where('map_id', $map->id)->get()
+            ->first(function ($d) use ($regionId) {
+                $rid = data_get($d->json_region, 'id');
+                return $rid !== null && (int) $rid === (int) $regionId;
+            });
+
+        return $mapDetail?->id;
+    }
+
+    /**
+     * Crea la Map per un player: record Map, immagine pianeta, e per ogni regione
+     * un MapDetail (con immagine, limit/diffusion, tile ed elementi).
+     */
+    protected function createPlayerMap(Player $player, int $planetId, $starId): ?Map
+    {
+        $planet = Planet::find($planetId);
+        if (!$planet) {
+            Log::warning('[PlayerCreatedJob] pianeta non trovato', ['planet_id' => $planetId]);
+            return null;
+        }
+
+        $star = $starId ? Star::find($starId) : null;
+
+        $map = new Map();
+        $map->player_id = (int) $player->id;
+        $map->grid_width = (int) ($planet->planet_region_width ?? 0);
+        $map->grid_height = (int) ($planet->planet_region_height ?? 0);
+        $map->json_star = $star ? $star->toArray() : null;
+        $map->json_planet = $planet->toArray();
+        $map->image = '';
+        $map->save();
+
+        // Clona l'immagine unica del pianeta (planet_maps/{planet_id}.png) sul disk map_image
+        $sourcePath = Storage::disk('planet_maps')->path($planet->id . '.png');
+        $filename = $map->id . '.png';
+        $destPath = Storage::disk('map_image')->path($filename);
+
+        if (is_file($sourcePath)) {
+            if (!is_dir(dirname($destPath))) {
+                mkdir(dirname($destPath), 0755, true);
+            }
+            copy($sourcePath, $destPath);
+            $map->image = $filename;
+            $map->save();
+        } else {
+            Log::warning('[PlayerCreatedJob] immagine pianeta non trovata', ['path' => $sourcePath]);
+        }
+
+        // Per ogni regione del pianeta: crea MapDetail e clona l'immagine
+        $regions = $planet->regions()->get();
+        foreach ($regions as $region) {
+            $detail = $this->createMapDetail($map, $region);
+            if ($detail) {
+                $this->populateMapDetailLimitsAndDiffusions($detail);
+                $this->populateMapDetailTiles($detail, $region);
+            }
+        }
+
+        Log::debug('[PlayerCreatedJob] map creata', [
+            'map_id' => $map->id,
+            'image' => $map->image,
+            'details' => $regions->count(),
+        ]);
+
+        return $map;
+    }
+
+    private function createMapDetail(Map $map, Region $region): ?MapDetail
+    {
+        $detail = new MapDetail();
+        $detail->map_id = $map->id;
+        $detail->json_region = $region->toArray();
+        $detail->json_climate = $region->climate ? $region->climate->toArray() : null;
+        $detail->i = (int) ($region->pos_x ?? 0);
+        $detail->j = (int) ($region->pos_y ?? 0);
+        $detail->grid_width = (int) ($region->width ?? 0);
+        $detail->grid_height = (int) ($region->height ?? 0);
+        $detail->image = '';
+        $detail->save();
+
+        // Clona l'immagine della regione (map_tile/{region_id}/{modified_image})
+        // sul disk map_detail_image con path {map_id}/{name}.{ext}
+        if ($region->modified_image) {
+            $sourcePath = Storage::disk('map_tile')->path($region->id . '/' . $region->modified_image);
+            if (is_file($sourcePath)) {
+                $ext = pathinfo($region->modified_image, PATHINFO_EXTENSION) ?: 'png';
+                $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $region->name);
+                $filename = $map->id . '/' . $safeName . '.' . $ext;
+                $destPath = Storage::disk('map_detail_image')->path($filename);
+
+                if (!is_dir(dirname($destPath))) {
+                    mkdir(dirname($destPath), 0755, true);
+                }
+                copy($sourcePath, $destPath);
+
+                $detail->image = $filename;
+                $detail->save();
+            } else {
+                Log::warning('[PlayerCreatedJob] immagine regione non trovata', [
+                    'region_id' => $region->id,
+                    'path' => $sourcePath,
+                ]);
+            }
+        }
+
+        return $detail;
+    }
+
+    /**
+     * Popola MapDetailLimit(+Detail) e MapDetailDiffusion(+Detail) per un MapDetail.
+     */
+    protected function populateMapDetailLimitsAndDiffusions(MapDetail $detail): void
+    {
+        $familyTiles = FamilyTile::query()->get();
+        $chemicalElements = ChimicalElement::all();
+        $complexElements = ComplexChimicalElement::all();
+        $now = now();
+
+        $limits = FamilyTileLimit::all()->groupBy(function ($l) {
+            return $l->family_tile_id . '_' . ($l->chimical_element_id ?: ('c' . $l->complex_chimical_element_id));
+        });
+        $diffusionsByFamily = FamilyTileDiffusion::with(['chimicalElement', 'complexChimicalElement'])->get()->groupBy('family_tile_id');
+
+        $limitRows = [];
+        $diffusionRows = [];
+        foreach ($familyTiles as $familyTile) {
+            $limitRows[] = [
+                'map_detail_id' => $detail->id,
+                'family_tile_id' => $familyTile->id,
+                'json_family_tile' => json_encode($familyTile->toArray()),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+            $diffusionRows[] = [
+                'map_detail_id' => $detail->id,
+                'family_tile_id' => $familyTile->id,
+                'json_family_tile' => json_encode($familyTile->toArray()),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        $this->chunkInsert('map_detail_limit', $limitRows);
+        $this->chunkInsert('map_detail_diffusion', $diffusionRows);
+
+        $limitIds = MapDetailLimit::where('map_detail_id', $detail->id)->get()->keyBy('family_tile_id');
+        $diffusionIds = MapDetailDiffusion::where('map_detail_id', $detail->id)->get()->keyBy('family_tile_id');
+
+        $limitDetailRows = [];
+        $diffusionDetailRows = [];
+
+        foreach ($familyTiles as $familyTile) {
+            $limitId = $limitIds->get($familyTile->id)?->id;
+            $diffusionId = $diffusionIds->get($familyTile->id)?->id;
+
+            foreach ($chemicalElements as $element) {
+                $key = $familyTile->id . '_' . $element->id;
+                $limitValue = $limits->get($key)?->first()?->limit_value ?? FamilyTile::DEFAULT_LIMIT_VALUE;
+                $limitDetailRows[] = [
+                    'map_detail_limit_id' => $limitId,
+                    'json_chimical_element' => json_encode($element->toArray()),
+                    'json_complex_chimical_element' => null,
+                    'limit_value' => $limitValue,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+            foreach ($complexElements as $element) {
+                $key = $familyTile->id . '_c' . $element->id;
+                $limitValue = $limits->get($key)?->first()?->limit_value ?? FamilyTile::DEFAULT_LIMIT_VALUE;
+                $limitDetailRows[] = [
+                    'map_detail_limit_id' => $limitId,
+                    'json_chimical_element' => null,
+                    'json_complex_chimical_element' => json_encode($element->toArray()),
+                    'limit_value' => $limitValue,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            $diffusions = $diffusionsByFamily->get($familyTile->id, collect());
+            foreach ($diffusions as $diff) {
+                $jsonElement = null;
+                if ($diff->chimical_element_id) {
+                    $el = $diff->chimicalElement;
+                    $jsonElement = $el ? ['id' => $el->id, 'name' => $el->name, 'symbol' => $el->symbol] : null;
+                } elseif ($diff->complex_chimical_element_id) {
+                    $el = $diff->complexChimicalElement;
+                    $jsonElement = $el ? ['id' => $el->id, 'name' => $el->name, 'symbol' => $el->symbol] : null;
+                }
+                if (!$jsonElement) {
+                    continue;
+                }
+                $diffusionDetailRows[] = [
+                    'map_detail_diffusion_id' => $diffusionId,
+                    'json_chimical_element' => $diff->chimical_element_id ? json_encode($jsonElement) : null,
+                    'json_complex_chimical_element' => $diff->complex_chimical_element_id ? json_encode($jsonElement) : null,
+                    'from' => $diff->from,
+                    'to' => $diff->to,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        $this->chunkInsert('map_detail_limit_detail', $limitDetailRows);
+        $this->chunkInsert('map_detail_diffusion_detail', $diffusionDetailRows);
+    }
+
+    /**
+     * Inserisce righe in chunk per ridurre il numero di query.
+     */
+    protected function chunkInsert(string $table, array $rows, int $chunkSize = 500): void
+    {
+        foreach (array_chunk($rows, $chunkSize) as $chunk) {
+            DB::table($table)->insert($chunk);
+        }
+    }
+
+    /**
+     * Popola MapDetailTile (ed elementi) per ogni tile della regione.
+     */
+    protected function populateMapDetailTiles(MapDetail $detail, Region $region): void
+    {
+        $gridH = (int) ($region->height ?? 0);
+        $gridW = (int) ($region->width ?? 0);
+        if ($gridH <= 0 || $gridW <= 0) {
+            return;
+        }
+
+        $entriesByKey = [];
+        if ($region->filename) {
+            $jsonContent = Storage::disk('regions')->get($region->id . '/' . $region->filename);
+            if ($jsonContent) {
+                $map = json_decode($jsonContent, true);
+                foreach (Region::normalizeMap($map) as $e) {
+                    $entriesByKey[$e['i'] . ':' . $e['j']] = $e;
+                }
+            }
+        }
+
+        $defaultTile = $region->climate && $region->climate->defaultTile
+            ? $region->climate->defaultTile->toArray()
+            : null;
+
+        $now = now();
+        $tileRows = [];
+        $familyTileByCell = [];
+
+        for ($ti = 0; $ti < $gridH; $ti++) {
+            for ($tj = 0; $tj < $gridW; $tj++) {
+                $entry = $entriesByKey[$ti . ':' . $tj] ?? null;
+                $tileData = $entry['tile'] ?? $defaultTile;
+                $generatorData = $entry['generator'] ?? null;
+
+                $tileRows[] = [
+                    'map_detail_id' => $detail->id,
+                    'tile_i' => $ti,
+                    'tile_j' => $tj,
+                    'json_tile' => json_encode($tileData),
+                    'json_generator' => $generatorData ? json_encode($generatorData) : null,
+                    'json_coordinates' => null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+
+                $td = is_array($tileData) ? $tileData : null;
+                $familyTileByCell[$ti . ':' . $tj] = $td['family_tile_id'] ?? null;
+            }
+        }
+
+        $this->chunkInsert('map_detail_tile', $tileRows);
+
+        $tiles = MapDetailTile::where('map_detail_id', $detail->id)->get()
+            ->keyBy(function ($t) { return $t->tile_i . ':' . $t->tile_j; });
+
+        $diffusionsByFamily = FamilyTileDiffusion::with(['chimicalElement', 'complexChimicalElement'])->get()->groupBy('family_tile_id');
+
+        $elementRows = [];
+        foreach ($familyTileByCell as $cellKey => $familyTileId) {
+            if (!$familyTileId) {
+                continue;
+            }
+            $tile = $tiles->get($cellKey);
+            if (!$tile) {
+                continue;
+            }
+            $diffusions = $diffusionsByFamily->get($familyTileId, collect());
+            foreach ($diffusions as $diffusion) {
+                $quantity = rand((int) $diffusion->from, (int) $diffusion->to);
+                if ($quantity === 0) {
+                    continue;
+                }
+                $jsonElement = null;
+                if ($diffusion->chimical_element_id) {
+                    $el = $diffusion->chimicalElement;
+                    $jsonElement = $el ? ['id' => $el->id, 'name' => $el->name, 'symbol' => $el->symbol] : null;
+                } elseif ($diffusion->complex_chimical_element_id) {
+                    $el = $diffusion->complexChimicalElement;
+                    $jsonElement = $el ? ['id' => $el->id, 'name' => $el->name, 'symbol' => $el->symbol] : null;
+                }
+                if (!$jsonElement) {
+                    continue;
+                }
+                $elementRows[] = [
+                    'map_detail_tile_id' => $tile->id,
+                    'json_chimical_element_id' => $diffusion->chimical_element_id ? json_encode($jsonElement) : null,
+                    'json_complex_chimical_element_id' => $diffusion->complex_chimical_element_id ? json_encode($jsonElement) : null,
+                    'quantity' => $quantity,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        $this->chunkInsert('map_detail_tile_element', $elementRows);
+    }
+
+    /**
      * Initialize player with registration data.
      */
-    protected function initializePlayerWithRegistrationData(Player $player): array
+    protected function initializePlayerWithRegistrationData(Player $player, ?int $mapDetailId = null): array
     {
 
         $data = $this->registrationData;
@@ -127,8 +474,8 @@ class PlayerCreatedJob implements ShouldQueue
         }
 
         // Clone Planet
-        $planet = Planet::find($data['birth_planet_id']);
-        $region = Region::find($data['birth_region_id']);
+        $planet = Planet::find($data['planet_id']);
+        $region = Region::find($data['region_id']);
 
         $birthPlanet = BirthPlanet::query()->create([
             'planet_id' => $planet->id,
@@ -211,15 +558,9 @@ class PlayerCreatedJob implements ShouldQueue
             }
         }
 
-        $searchBirthRegion = BirthRegion::query()
-            ->whereIn('id', $birthRegionIds)
-            ->where('name', $region->name)
-            ->first();
-
-        // Update Player with birth planet and region
+        // Update Player con map_detail_id (la Map e' gia' stata creata in handle)
         $player->update([
-            'birth_planet_id' => $birthPlanet->id,
-            'birth_region_id' => $searchBirthRegion ? $searchBirthRegion->id : $birthRegionIds[0],
+            'map_detail_id' => $mapDetailId,
         ]);
 
         // Create Player Scores
