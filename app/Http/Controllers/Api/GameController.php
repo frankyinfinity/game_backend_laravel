@@ -19,11 +19,10 @@ use App\Models\User;
 use App\Models\Gene;
 use App\Models\Tile;
 use App\Models\Element;
-use App\Models\BirthRegion;
-use App\Models\BirthRegionDetail;
-use App\Models\BirthRegionDetailData;
+use App\Models\MapDetail;
+use App\Models\MapDetailTile;
+use App\Models\MapDetailTileElement;
 use App\Models\ElementHasTile;
-use App\Models\BirthClimate;
 use App\Models\FamilyTile;
 use App\Jobs\CalculateChimicalElementJob;
 use App\Jobs\ConsumeChimicalElementJob;
@@ -1223,11 +1222,14 @@ class GameController extends Controller
     {
         ini_set('memory_limit', '-1');
 
-        $birth_region_id = $request->birth_region_id;
-        $birthRegion = BirthRegion::find($birth_region_id);
-        $birthClimate = BirthClimate::find($birthRegion->birth_climate_id);
+        $map_detail_id = $request->map_detail_id;
+        $mapDetail = MapDetail::find($map_detail_id);
+        if (!$mapDetail) {
+            return response()->json(['success' => false, 'message' => 'Map detail non trovata']);
+        }
+        $climateId = $mapDetail->json_climate['id'] ?? null;
 
-        $player = Player::query()->where('birth_region_id', $birthRegion->id)->first();
+        $player = Player::query()->where('map_detail_id', $mapDetail->id)->first();
         if ($player === null) {
             return response()->json(['success' => false, 'message' => 'Player non trovato']);
         }
@@ -1245,7 +1247,7 @@ class GameController extends Controller
             $percentage = 0;
             $elementHasTiles = ElementHasTile::query()
                 ->where('tile_id', $tile->id)
-                ->where('climate_id', $birthClimate->climate_id)
+                ->where('climate_id', $climateId)
                 ->get();
 
             foreach ($elementHasTiles as $elementHasTile) {
@@ -1258,7 +1260,7 @@ class GameController extends Controller
                     $spawn = Helper::chance($percentage);
                     if ($spawn) {
 
-                        $coordinates = Helper::getTileCoordinates($birthRegion->id, $tile->id);
+                        $coordinates = Helper::getMapDetailTileCoordinates($mapDetail->id, $tile->id);
                         if (count($coordinates) > 0) {
 
                             $randomIndex = array_rand($coordinates);
@@ -1294,37 +1296,35 @@ class GameController extends Controller
             ]);
         }
 
-        return response()->json(['success' => true, 'message' => 'Birh Region ' . $birth_region_id]);
+        return response()->json(['success' => true, 'message' => 'Map Detail ' . $map_detail_id]);
 
     }
 
     public function getTilesByBirthRegion(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $birthRegionId = (int) $request->input('birth_region_id');
-        if ($birthRegionId <= 0) {
+        $mapDetailId = (int) $request->input('map_detail_id');
+        if ($mapDetailId <= 0) {
             return response()->json([
                 'success' => false,
-                'message' => 'birth_region_id obbligatorio',
+                'message' => 'map_detail_id obbligatorio',
             ], 422);
         }
 
-        $birthRegion = BirthRegion::query()
-            ->with(['birthClimate'])
-            ->find($birthRegionId);
+        $mapDetail = MapDetail::query()->find($mapDetailId);
 
-        if ($birthRegion === null) {
+        if ($mapDetail === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Birth region non trovata',
+                'message' => 'Map detail non trovata',
             ], 404);
         }
 
         $playerIds = Player::query()
-            ->where('birth_region_id', $birthRegionId)
+            ->where('map_detail_id', $mapDetailId)
             ->pluck('id');
 
-        $tiles = Helper::getBirthRegionTiles($birthRegion)->values()->toArray();
+        $tiles = Helper::getMapDetailTiles($mapDetail)->values()->toArray();
         $tileIndexByCoordinate = [];
         foreach ($tiles as $index => $tileData) {
             $tiles[$index]['entity'] = null;
@@ -1335,7 +1335,7 @@ class GameController extends Controller
 
         if ($playerIds->isNotEmpty()) {
             $entities = Entity::query()
-                ->where('birth_region_id', $birthRegionId)
+                ->where('map_detail_id', $mapDetailId)
                 ->whereNotNull('tile_i')
                 ->whereNotNull('tile_j')
                 ->where('state', Entity::STATE_LIFE)
@@ -1356,7 +1356,7 @@ class GameController extends Controller
         if ($playerIds->isNotEmpty()) {
 
             $elementPositions = ElementHasPosition::query()
-                ->where('birth_region_id', $birthRegionId)
+                ->where('map_detail_id', $mapDetailId)
                 ->whereNotNull('tile_i')
                 ->whereNotNull('tile_j')
                 ->where('state', ElementHasPosition::STATE_LIFE)
@@ -1396,7 +1396,7 @@ class GameController extends Controller
 
         return response()->json([
             'success' => true,
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
             'tiles' => $tiles,
         ]);
     }
@@ -1404,26 +1404,24 @@ class GameController extends Controller
     public function getTileWalkable(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $birthRegionId = (int) $request->input('birth_region_id');
-        if ($birthRegionId <= 0) {
+        $mapDetailId = (int) $request->input('map_detail_id');
+        if ($mapDetailId <= 0) {
             return response()->json([
                 'success' => false,
-                'message' => 'birth_region_id obbligatorio',
+                'message' => 'map_detail_id obbligatorio',
             ], 422);
         }
 
-        $birthRegion = BirthRegion::query()
-            ->with(['birthClimate'])
-            ->find($birthRegionId);
+        $mapDetail = MapDetail::query()->find($mapDetailId);
 
-        if ($birthRegion === null) {
+        if ($mapDetail === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Birth region non trovata',
+                'message' => 'Map detail non trovata',
             ], 404);
         }
 
-        $tiles = Helper::getBirthRegionTiles($birthRegion)->values()->toArray();
+        $tiles = Helper::getMapDetailTiles($mapDetail)->values()->toArray();
 
         // Find map dimensions
         $maxI = 0;
@@ -1447,7 +1445,7 @@ class GameController extends Controller
 
         return response()->json([
             'success' => true,
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
             'tile_walkable' => $tileWalkable,
             'dimensions' => [
                 'rows' => $maxI + 1,
@@ -1459,29 +1457,29 @@ class GameController extends Controller
     public function getTileCoordinates(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $birthRegionId = (int) $request->input('birth_region_id');
-        if ($birthRegionId <= 0) {
+        $mapDetailId = (int) $request->input('map_detail_id');
+        if ($mapDetailId <= 0) {
             return response()->json([
                 'success' => false,
-                'message' => 'birth_region_id obbligatorio',
+                'message' => 'map_detail_id obbligatorio',
             ], 422);
         }
 
-        $birthRegion = BirthRegion::query()->find($birthRegionId);
-        if ($birthRegion === null) {
+        $mapDetail = MapDetail::query()->find($mapDetailId);
+        if ($mapDetail === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Birth region non trovata',
+                'message' => 'Map detail non trovata',
             ], 404);
         }
 
-        // Le coordinate (pixel) di ogni tile sono salvate su BirthRegionDetail
+        // Le coordinate (pixel) di ogni tile sono salvate su MapDetailTile
         // (json_coordinates: center / top_left / top_right / bottom_left / bottom_right)
         $coordinatesByTile = [];
         $maxI = -1;
         $maxJ = -1;
-        $details = BirthRegionDetail::query()
-            ->where('birth_region_id', $birthRegionId)
+        $details = MapDetailTile::query()
+            ->where('map_detail_id', $mapDetailId)
             ->get();
 
         foreach ($details as $detail) {
@@ -1515,7 +1513,7 @@ class GameController extends Controller
 
         return response()->json([
             'success' => true,
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
             'tile_coordinates' => $tileCoordinates,
             'count' => $count,
             'dimensions' => [
@@ -1528,22 +1526,36 @@ class GameController extends Controller
     public function getBirthRegionDetails(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $birthRegionId = (int) $request->input('birth_region_id');
-        if ($birthRegionId <= 0) {
+        $mapDetailId = (int) $request->input('map_detail_id');
+        if ($mapDetailId <= 0) {
             return response()->json([
                 'success' => false,
-                'message' => 'birth_region_id obbligatorio',
+                'message' => 'map_detail_id obbligatorio',
             ], 422);
         }
 
-        $details = BirthRegionDetail::query()
-            ->where('birth_region_id', $birthRegionId)
-            ->with(['birthRegionDetailData'])
-            ->get();
+        $details = MapDetailTile::query()
+            ->where('map_detail_id', $mapDetailId)
+            ->with(['mapDetailTileElements'])
+            ->get()
+            ->map(function ($tile) {
+                $data = $tile->toArray();
+                // Forma compatibile con il consumer (ConsumeChimicalElementJob):
+                // birth_region_detail_data con json_chimical_element / json_complex_chimical_element / quantity
+                $data['birth_region_detail_data'] = $tile->mapDetailTileElements->map(function ($el) {
+                    return [
+                        'id' => $el->id,
+                        'json_chimical_element' => $el->json_chimical_element_id,
+                        'json_complex_chimical_element' => $el->json_complex_chimical_element_id,
+                        'quantity' => $el->quantity,
+                    ];
+                })->values()->toArray();
+                return $data;
+            });
 
         return response()->json([
             'success' => true,
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
             'details' => $details,
         ]);
     }
@@ -1551,20 +1563,20 @@ class GameController extends Controller
     public function calculateChimicalElement(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $birthRegionId = (int) $request->input('birth_region_id');
-        if ($birthRegionId <= 0) {
+        $mapDetailId = (int) $request->input('map_detail_id');
+        if ($mapDetailId <= 0) {
             return response()->json([
                 'success' => false,
-                'message' => 'birth_region_id obbligatorio',
+                'message' => 'map_detail_id obbligatorio',
             ], 422);
         }
 
-        $birthRegion = $this->findBirthRegionOrError($birthRegionId);
-        if ($birthRegion instanceof \Illuminate\Http\JsonResponse) {
-            return $birthRegion;
+        $mapDetail = $this->findMapDetailOrError($mapDetailId);
+        if ($mapDetail instanceof \Illuminate\Http\JsonResponse) {
+            return $mapDetail;
         }
 
-        $player = Player::query()->where('birth_region_id', $birthRegion->id)->first();
+        $player = Player::query()->where('map_detail_id', $mapDetail->id)->first();
         if ($player === null) {
             return response()->json(['success' => false, 'message' => 'Player non trovato']);
         }
@@ -1577,11 +1589,11 @@ class GameController extends Controller
             ], 409);
         }
 
-        CalculateChimicalElementJob::dispatch($birthRegionId);
+        CalculateChimicalElementJob::dispatch($mapDetailId);
 
         return response()->json([
             'success' => true,
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
             'message' => 'Job avviato',
         ]);
     }
@@ -1589,13 +1601,19 @@ class GameController extends Controller
     public function consumeChimicalElement(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
-        $birthRegionId = (int) $request->input('birth_region_id');
+        $mapDetailId = (int) $request->input('map_detail_id');
+        if ($mapDetailId <= 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'map_detail_id obbligatorio',
+            ], 422);
+        }
 
-        ConsumeChimicalElementJob::dispatch($birthRegionId);
+        ConsumeChimicalElementJob::dispatch($mapDetailId);
 
         return response()->json([
             'success' => true,
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
             'message' => 'Job avviato',
         ]);
     }
@@ -1661,7 +1679,7 @@ class GameController extends Controller
     private function queryTileDetails($socket, int $tileI, int $tileJ): array
     {
         $payload = [
-            'command' => 'get_birth_region_details',
+            'command' => 'get_map_detail_details',
             'params' => [
                 'tile_i' => $tileI,
                 'tile_j' => $tileJ,
@@ -1781,169 +1799,16 @@ class GameController extends Controller
         return $buffer;
     }
 
-    private function findBirthRegionOrError(int $birthRegionId): BirthRegion|\Illuminate\Http\JsonResponse
+    private function findMapDetailOrError(int $mapDetailId): MapDetail|\Illuminate\Http\JsonResponse
     {
-        $birthRegion = BirthRegion::find($birthRegionId);
-        if ($birthRegion === null) {
+        $mapDetail = MapDetail::find($mapDetailId);
+        if ($mapDetail === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Birth region non trovata',
+                'message' => 'Map detail non trovata',
             ], 404);
         }
-        return $birthRegion;
-    }
-
-    private function getDetailsWithGenerators(int $birthRegionId)
-    {
-        return BirthRegionDetail::query()
-            ->where('birth_region_id', $birthRegionId)
-            ->whereNotNull('json_generator')
-            ->get();
-    }
-
-    private function processGeneratorDetail(BirthRegionDetail $birthRegionDetail): ?array
-    {
-        $generatorData = is_string($birthRegionDetail->json_generator)
-            ? json_decode($birthRegionDetail->json_generator, true)
-            : $birthRegionDetail->json_generator;
-
-        if (!is_array($generatorData) || !isset($generatorData['id'])) {
-            return null;
-        }
-
-        $generator = GeneratorChimicalElement::with('chimicalElement')->find($generatorData['id']);
-        if ($generator === null) {
-            return null;
-        }
-
-        $chimicalElement = $generator->chimicalElement;
-
-        $jsonChimicalElement = $chimicalElement ? json_encode([
-            'id' => $chimicalElement->id,
-            'name' => $chimicalElement->name,
-            'symbol' => $chimicalElement->symbol,
-        ]) : null;
-
-        $data = [
-            'json_chimical_element' => $jsonChimicalElement,
-            'json_complex_chimical_element' => null,
-            'quantity' => $generator->tick_quantity,
-        ];
-
-        $existing = BirthRegionDetailData::query()
-            ->where('birth_region_detail_id', $birthRegionDetail->id)
-            ->where('json_chimical_element', $jsonChimicalElement)
-            ->first();
-
-        if ($existing) {
-            $data['quantity'] = $existing->quantity + $generator->tick_quantity;
-            $existing->update($data);
-        } else {
-            BirthRegionDetailData::query()->create(array_merge($data, [
-                'birth_region_detail_id' => $birthRegionDetail->id,
-            ]));
-        }
-
-        return ['json_chimical_element' => $jsonChimicalElement, 'depth' => $generator->depth ?? 0];
-    }
-
-    private function distributeOverflowRecursive(
-        BirthRegion $birthRegion,
-        int $tileI,
-        int $tileJ,
-        int $excess,
-        ?string $jsonChimicalElement,
-        int $currentDepth,
-        int $maxDepth
-    ): array {
-        $directions = [
-            [-1, -1],
-            [-1, 0],
-            [-1, 1],
-            [0, -1],
-            [0, 1],
-            [1, -1],
-            [1, 0],
-            [1, 1],
-        ];
-
-        $adjacents = [];
-        foreach ($directions as [$di, $dj]) {
-            $ni = $tileI + $di;
-            $nj = $tileJ + $dj;
-
-            if ($ni < 0 || $nj < 0 || $ni >= $birthRegion->height || $nj >= $birthRegion->width) {
-                continue;
-            }
-
-            $adjacentDetail = BirthRegionDetail::query()
-                ->where('birth_region_id', $birthRegion->id)
-                ->where('tile_i', $ni)
-                ->where('tile_j', $nj)
-                ->first();
-
-            if ($adjacentDetail) {
-                $adjacents[] = $adjacentDetail;
-            }
-        }
-
-        if (empty($adjacents) || $currentDepth >= $maxDepth) {
-            return [];
-        }
-
-        $remaining = $excess;
-
-        while ($remaining > 0) {
-            $availableAdjacents = [];
-
-            foreach ($adjacents as $adj) {
-                $existingData = BirthRegionDetailData::query()
-                    ->where('birth_region_detail_id', $adj->id)
-                    ->where('json_chimical_element', $jsonChimicalElement)
-                    ->first();
-
-                if (!$existingData || $existingData->quantity < 100) {
-                    $availableAdjacents[] = $adj;
-                }
-            }
-
-            if (empty($availableAdjacents)) {
-                break;
-            }
-
-            $target = $availableAdjacents[array_rand($availableAdjacents)];
-            $portion = min($remaining, 100);
-
-            $existingData = BirthRegionDetailData::query()
-                ->where('birth_region_detail_id', $target->id)
-                ->where('json_chimical_element', $jsonChimicalElement)
-                ->first();
-
-            if ($existingData) {
-                $toAdd = min($portion, 100 - $existingData->quantity);
-                $existingData->update([
-                    'quantity' => $existingData->quantity + $toAdd,
-                ]);
-                $remaining -= $toAdd;
-            } else {
-                BirthRegionDetailData::query()->create([
-                    'birth_region_detail_id' => $target->id,
-                    'json_chimical_element' => $jsonChimicalElement,
-                    'json_complex_chimical_element' => null,
-                    'quantity' => $portion,
-                ]);
-                $remaining -= $portion;
-            }
-        }
-
-        $nextDetailIds = [];
-        if ($currentDepth + 1 < $maxDepth) {
-            foreach ($adjacents as $adj) {
-                $nextDetailIds[] = $adj->id;
-            }
-        }
-
-        return $nextDetailIds;
+        return $mapDetail;
     }
 
     /**
@@ -2129,8 +1994,8 @@ class GameController extends Controller
 
         //Get Tile
         $player = Player::find($player_id);
-        $birthRegion = $player->birthRegion;
-        $tiles = Helper::getBirthRegionTiles($birthRegion);
+        $mapDetail = $player->mapDetail;
+        $tiles = Helper::getMapDetailTiles($mapDetail);
         $tilesByCoord = [];
         foreach ($tiles as $tileRow) {
             $tileI = (int) ($tileRow['i'] ?? $tileRow->i ?? 0);
@@ -2142,7 +2007,7 @@ class GameController extends Controller
         }
 
         //Check
-        if ($targetTileI < 0 || $targetTileI >= $birthRegion->height || $targetTileJ < 0 || $targetTileJ >= $birthRegion->width) {
+        if ($targetTileI < 0 || $targetTileI >= $mapDetail->grid_height || $targetTileJ < 0 || $targetTileJ >= $mapDetail->grid_width) {
             return response()->json(['success' => true]);
         }
 
@@ -2152,7 +2017,7 @@ class GameController extends Controller
         }
 
         //Get Path
-        $mapSolidTiles = Helper::getMapSolidTiles($tiles, $birthRegion);
+        $mapSolidTiles = Helper::getMapSolidTilesMapDetail($tiles, $mapDetail);
 
         $mapSolidTiles[$currentTileI][$currentTileJ] = 'A';
         $mapSolidTiles[$targetTileI][$targetTileJ] = 'B';
@@ -2438,10 +2303,10 @@ class GameController extends Controller
         }
 
         $player = Player::query()->find($entity->specie->player_id);
-        if (!$player || !$player->birthRegion) {
+        if (!$player || !$player->mapDetail) {
             return response()->json([
                 'success' => false,
-                'message' => 'Player o regione non trovati',
+                'message' => 'Player o mappa non trovati',
             ], 404);
         }
 
@@ -2540,9 +2405,9 @@ class GameController extends Controller
 
     private function findFreeAdjacentCell(Entity $entity, Player $player): ?array
     {
-        $birthRegion = $player->birthRegion;
-        $tiles = Helper::getBirthRegionTiles($birthRegion);
-        $solidMap = Helper::getMapSolidTiles($tiles, $birthRegion);
+        $mapDetail = $player->mapDetail;
+        $tiles = Helper::getMapDetailTiles($mapDetail);
+        $solidMap = Helper::getMapSolidTilesMapDetail($tiles, $mapDetail);
 
         $directions = [
             [-1, 0],
@@ -2556,7 +2421,7 @@ class GameController extends Controller
             $i = (int) $entity->tile_i + $di;
             $j = (int) $entity->tile_j + $dj;
 
-            if ($i < 0 || $j < 0 || $i >= (int) $birthRegion->height || $j >= (int) $birthRegion->width) {
+            if ($i < 0 || $j < 0 || $i >= (int) $mapDetail->grid_height || $j >= (int) $mapDetail->grid_width) {
                 continue;
             }
 
@@ -2910,21 +2775,21 @@ class GameController extends Controller
             ->pluck('id')
             ->toArray();
 
-        $birthRegionId = (int) ($player->birth_region_id ?? 0);
+        $mapDetailId = (int) ($player->map_detail_id ?? 0);
 
         $containers = Container::query()
             ->whereNotNull('ws_port')
-            ->where(function ($q) use ($entityIds, $birthRegionId, $player, $elementHasPositionIds) {
+            ->where(function ($q) use ($entityIds, $mapDetailId, $player, $elementHasPositionIds) {
                 if (!empty($entityIds)) {
                     $q->orWhere(function ($sq2) use ($entityIds) {
                         $sq2->where('parent_type', Container::PARENT_TYPE_ENTITY)
                             ->whereIn('parent_id', $entityIds);
                     });
                 }
-                if ($birthRegionId > 0) {
-                    $q->orWhere(function ($sq2) use ($birthRegionId) {
+                if ($mapDetailId > 0) {
+                    $q->orWhere(function ($sq2) use ($mapDetailId) {
                         $sq2->where('parent_type', Container::PARENT_TYPE_MAP)
-                            ->where('parent_id', $birthRegionId);
+                            ->where('parent_id', $mapDetailId);
                     });
                 }
                 $q->orWhere(function ($sq2) use ($player) {
@@ -3109,9 +2974,9 @@ class GameController extends Controller
         // Recuperiamo i container associati al player (Player, Entity, Map, Objective, ElementHasPosition)
         $entityIds = \App\Models\Entity::whereHas('specie', fn($q) => $q->where('player_id', $player->id))->pluck('id')->toArray();
         $elementHasPositionIds = \App\Models\ElementHasPosition::where('player_id', $player->id)->pluck('id')->toArray();
-        $birthRegionId = (int) ($player->birth_region_id ?? 0);
+        $mapDetailId = (int) ($player->map_detail_id ?? 0);
 
-        $containers = \App\Models\Container::where(function ($q) use ($player, $entityIds, $elementHasPositionIds, $birthRegionId) {
+        $containers = \App\Models\Container::where(function ($q) use ($player, $entityIds, $elementHasPositionIds, $mapDetailId) {
             $q->where('parent_type', \App\Models\Container::PARENT_TYPE_PLAYER)
                 ->where('parent_id', $player->id);
 
@@ -3134,10 +2999,10 @@ class GameController extends Controller
                 });
             }
 
-            if ($birthRegionId > 0) {
-                $q->orWhere(function ($sq) use ($birthRegionId) {
+            if ($mapDetailId > 0) {
+                $q->orWhere(function ($sq) use ($mapDetailId) {
                     $sq->where('parent_type', \App\Models\Container::PARENT_TYPE_MAP)
-                        ->where('parent_id', $birthRegionId);
+                        ->where('parent_id', $mapDetailId);
                 });
             }
         })->get();
@@ -3763,18 +3628,18 @@ class GameController extends Controller
             'player_id' => ['required', 'integer', 'exists:players,id'],
         ]);
 
-        $player = Player::with('birthRegion')->find($validated['player_id']);
-        if (!$player || !$player->birthRegion) {
-            return response()->json(['success' => false, 'message' => 'Player or Birth Region not found'], 404);
+        $player = Player::with('mapDetail')->find($validated['player_id']);
+        if (!$player || !$player->mapDetail) {
+            return response()->json(['success' => false, 'message' => 'Player or Map Detail not found'], 404);
         }
 
-        $tiles = Helper::getBirthRegionTiles($player->birthRegion);
+        $tiles = Helper::getMapDetailTiles($player->mapDetail);
 
         return response()->json([
             'success' => true,
             'tiles' => $tiles->values()->toArray(),
-            'width' => (int) $player->birthRegion->width,
-            'height' => (int) $player->birthRegion->height
+            'width' => (int) $player->mapDetail->grid_width,
+            'height' => (int) $player->mapDetail->grid_height
         ]);
     }
 
@@ -3802,21 +3667,21 @@ class GameController extends Controller
             ], 422);
         }
 
-        // Check that the tile is within the player's birth region
+        // Check that the tile is within the player's map detail
         $player = \App\Models\Player::find($playerId);
-        if (!$player || !$player->birthRegion) {
+        if (!$player || !$player->mapDetail) {
             return response()->json([
                 'success' => false,
-                'message' => 'Player o regione di nascita non trovati.'
+                'message' => 'Player o mappa non trovati.'
             ], 422);
         }
 
-        $birthRegionTiles = \App\Helper\Helper::getBirthRegionTiles($player->birthRegion);
-        $validTile = $birthRegionTiles->where('i', $tileI)->where('j', $tileJ)->first();
+        $mapDetailTiles = \App\Helper\Helper::getMapDetailTiles($player->mapDetail);
+        $validTile = $mapDetailTiles->where('i', $tileI)->where('j', $tileJ)->first();
         if (!$validTile) {
             return response()->json([
                 'success' => false,
-                'message' => 'La posizione specificata non è valida per la regione di nascita.'
+                'message' => 'La posizione specificata non è valida per la mappa.'
             ], 422);
         }
 
@@ -3840,7 +3705,7 @@ class GameController extends Controller
         $elementHasPosition = \App\Models\ElementHasPosition::create([
             'player_id' => $playerId,
             'session_id' => 'session_' . time(),
-            'birth_region_id' => $player->birth_region_id,
+            'map_detail_id' => $player->map_detail_id,
             'element_id' => $elementId,
             'uid' => (string) \Illuminate\Support\Str::uuid(),
             'tile_i' => $tileI,

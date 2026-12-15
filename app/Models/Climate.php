@@ -12,8 +12,4 @@ class Climate extends Model
         return $this->belongsTo(Tile::class,'default_tile_id','id');
     }
 
-    public function birthRegions(){
-        return $this->hasMany(BirthRegion::class);
-    }
-
 }

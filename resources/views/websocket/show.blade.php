@@ -221,7 +221,7 @@
                         <table class="table table-sm table-borderless">
                             <tr><td style="width: 100px;"><strong>ID</strong></td><td>{{ $player->id }}</td></tr>
                             <tr><td><strong>Utente</strong></td><td>{{ $player->user?->name ?? 'N/A' }} (ID: {{ $player->user_id ?? 'N/A' }})</td></tr>
-                            <tr><td><strong>Birth Region</strong></td><td>{{ $player->birthRegion?->name ?? 'N/A' }}</td></tr>
+                            <tr><td><strong>Map Detail</strong></td><td>{{ $player->mapDetail?->json_region['name'] ?? $player->map_detail_id ?? 'N/A' }}</td></tr>
                             <tr><td><strong>Session</strong></td><td><code>{{ $player->actual_session_id ?? 'N/A' }}</code></td></tr>
                         </table>
                     </div>
@@ -523,7 +523,7 @@
                     { cmd: 'get_tile_info',             label: '🗺️ tile',              desc: 'Info tile (i,j)',     more: '{"tile_i":0,"tile_j":0}' },
                     { cmd: 'get_tile_walkable',         label: '🚶 walkable',          desc: 'Array tile percorribili (0/1)' },
                     { cmd: 'get_tile_coordinates',      label: '🧭 coordinates',       desc: 'Array coordinate tile regione (pixel)' },
-                    { cmd: 'get_birth_region_details',  label: '🏞️ region detail',    desc: 'Dettaglio regione',   more: '{"tile_i":0,"tile_j":0}' },
+                    { cmd: 'get_map_detail_details',    label: '🗺️ map detail',       desc: 'Dettaglio tile mappa', more: '{"tile_i":0,"tile_j":0}' },
                 ],
                 'ElementHasPosition': [
                     { cmd: 'get_status',      label: '📟 get_status',       desc: 'Stato elemento' },

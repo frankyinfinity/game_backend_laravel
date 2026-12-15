@@ -45,8 +45,10 @@ class HomeAppbarDraw extends AppbarDraw
         $locationText->setColor(0xCCCCCC); // Light gray
 
         $locationString = '(Nessun pianeta selezionato)';
-        if ($this->player && $this->player->birthPlanet && $this->player->birthRegion) {
-            $locationString = "({$this->player->birthPlanet->name} - {$this->player->birthRegion->name})";
+        if ($this->player && $this->player->mapDetail) {
+            $planetName = $this->player->mapDetail->map->json_planet['name'] ?? '';
+            $regionName = $this->player->mapDetail->json_region['name'] ?? '';
+            $locationString = "({$planetName} - {$regionName})";
         }
         $locationText->setText($locationString);
 

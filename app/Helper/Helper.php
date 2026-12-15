@@ -3,8 +3,9 @@
 namespace App\Helper;
 
 use App\Jobs\StartPlayerContainersJob;
-use App\Models\BirthRegion;
 use App\Models\DrawRequest;
+use App\Models\MapDetail;
+use App\Models\MapDetailTile;
 use App\Models\Player;
 use App\Models\Tile;
 use Illuminate\Support\Facades\Cache;
@@ -72,47 +73,59 @@ class Helper
 
     }
 
-    public static function getBirthRegionTiles(BirthRegion $birthRegion): \Illuminate\Support\Collection
+    /**
+     * Tiles di un MapDetail: ogni cella della griglia con il suo json_tile.
+     * Equivalente MapDetail di getBirthRegionTiles (i tile sono gia' popolati
+     * per ogni cella in map_detail_tile).
+     */
+    public static function getMapDetailTiles(MapDetail $mapDetail): \Illuminate\Support\Collection
     {
+        return MapDetailTile::query()
+            ->where('map_detail_id', $mapDetail->id)
+            ->get()
+            ->map(function ($t) {
+                return [
+                    'i' => $t->tile_i,
+                    'j' => $t->tile_j,
+                    'tile' => $t->json_tile,
+                ];
+            })
+            ->values();
+    }
 
-        $tiles = [];
-        if($birthRegion->filename !== null && Storage::disk('birth_regions')->exists($birthRegion->id.'/'.$birthRegion->filename)) {
-            $jsonContent = Storage::disk('birth_regions')->get($birthRegion->id.'/'.$birthRegion->filename);
-            $tiles = json_decode($jsonContent, true);
-        }
+    /**
+     * Coordinate (i,j) di tutti i tile con un dato tile id in un MapDetail.
+     */
+    public static function getMapDetailTileCoordinates(int $mapDetailId, int $tileId): array
+    {
+        $tiles = self::getMapDetailTiles(MapDetail::find($mapDetailId));
+        $coordinates = [];
 
-        $indexedInput = [];
-        foreach ($tiles as $t) {
-            $indexedInput[$t['i']][$t['j']] = $t['tile'];
-        }
-
-        $defaultTile = $birthRegion->birthClimate->default_tile ?? null;
-        $fullTiles = [];
-
-        for ($i = 0; $i < $birthRegion->height; $i++) {
-            for ($j = 0; $j < $birthRegion->width; $j++) {
-                $fullTiles[] = [
-                    'i' => $i,
-                    'j' => $j,
-                    'tile' => $indexedInput[$i][$j] ?? $defaultTile
+        foreach ($tiles as $tile) {
+            if (isset($tile['tile']['id']) && $tile['tile']['id'] == $tileId) {
+                $coordinates[] = [
+                    'i' => $tile['i'],
+                    'j' => $tile['j'],
                 ];
             }
         }
 
-        return collect($fullTiles);
-
+        return $coordinates;
     }
 
-    public static function getMapSolidTiles(\Illuminate\Support\Collection $tiles, BirthRegion $birthRegion): array
+    /**
+     * Mappa di tile solidi per un MapDetail (equivalente MapDetail di getMapSolidTiles).
+     */
+    public static function getMapSolidTilesMapDetail(\Illuminate\Support\Collection $tiles, MapDetail $mapDetail): array
     {
-
+        $defaultTile = $mapDetail->json_climate['default_tile'] ?? null;
         $mapSolidTiles = [];
 
-        for ($i = 0; $i < $birthRegion->height; $i++) {
+        for ($i = 0; $i < $mapDetail->grid_height; $i++) {
             $mapSolidTiles[] = [];
-            for ($j = 0; $j < $birthRegion->width; $j++) {
+            for ($j = 0; $j < $mapDetail->grid_width; $j++) {
 
-                $tile = $birthRegion->birthClimate->default_tile;
+                $tile = $defaultTile;
                 $searchTile = $tiles->where('i', $i)->where('j', $j)->first();
                 if ($searchTile !== null) {
                     $tile = $searchTile['tile'];
@@ -125,7 +138,6 @@ class Helper
         }
 
         return $mapSolidTiles;
-
     }
 
     public static function calculatePathFinding(array $grid): ?array {
@@ -206,38 +218,6 @@ class Helper
 
         return $session_id;
 
-    }
-
-    /**
-     * Get all coordinates of tiles with a specific tile ID in a birth region
-     * 
-     * @param int $birthRegionId The ID of the birth region
-     * @param int $tileId The ID of the tile to search for
-     * @param int $startX The starting X position of the map (default 0)
-     * @param int $startY The starting Y position of the map (default 0)
-     * @return array Array of coordinates ['x' => j, 'y' => i] for each matching tile
-     */
-    public static function getTileCoordinates(int $birthRegionId, int $tileId): array
-    {
-        $birthRegion = BirthRegion::with('birthClimate')->find($birthRegionId);
-        if (!$birthRegion) {
-            return [];
-        }
-
-        $tiles = self::getBirthRegionTiles($birthRegion);
-        $coordinates = [];
-
-        // Search in the tiles collection for matching tile IDs
-        foreach ($tiles as $tile) {
-            if (isset($tile['tile']['id']) && $tile['tile']['id'] == $tileId) {
-                $coordinates[] = [
-                    'i' => $tile['i'],
-                    'j' => $tile['j'],
-                ];
-            }
-        }
-
-        return $coordinates;
     }
 
     /**

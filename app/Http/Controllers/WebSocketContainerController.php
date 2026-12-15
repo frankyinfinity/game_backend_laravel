@@ -124,10 +124,10 @@ class WebSocketContainerController extends Controller
                         ->where('parent_id', $player->id);
                 })->orWhere(function ($subQuery) use ($player) {
                     $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_MAP)
-                        ->where('parent_id', $player->birth_region_id);
+                        ->where('parent_id', $player->map_detail_id);
                 })->orWhere(function ($subQuery) use ($player) {
                     $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT)
-                        ->where('parent_id', $player->birth_region_id);
+                        ->where('parent_id', $player->map_detail_id);
                 })->orWhere(function ($subQuery) use ($player) {
                     $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_OBJECTIVE)
                         ->where('parent_id', $player->id);
@@ -154,7 +154,7 @@ class WebSocketContainerController extends Controller
     public function listContainersJson(Request $request, DockerContainerService $containerService): JsonResponse
     {
         $players = Player::query()
-            ->with(['user', 'birthRegion'])
+            ->with(['user', 'mapDetail'])
             ->orderBy('id')
             ->get();
 
@@ -181,11 +181,11 @@ class WebSocketContainerController extends Controller
                     })
                         ->orWhere(function ($subQuery) use ($player) {
                             $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_MAP)
-                                ->where('parent_id', $player->birth_region_id);
+                                ->where('parent_id', $player->map_detail_id);
                         })
                         ->orWhere(function ($subQuery) use ($player) {
                             $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT)
-                                ->where('parent_id', $player->birth_region_id);
+                                ->where('parent_id', $player->map_detail_id);
                         })
                         ->orWhere(function ($subQuery) use ($player) {
                             $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_OBJECTIVE)
@@ -239,14 +239,14 @@ class WebSocketContainerController extends Controller
     public function listPlayers()
     {
         $players = Player::query()
-            ->with(['user', 'birthRegion'])
+            ->with(['user', 'mapDetail'])
             ->orderBy('id')
             ->get()
             ->map(function (Player $player) {
                 return [
                     'id' => $player->id,
                     'name' => $player->user?->name ?? 'Player #' . $player->id,
-                    'birth_region_name' => $player->birthRegion?->name ?? '-',
+                    'birth_region_name' => $player->mapDetail?->json_region['name'] ?? '-',
                 ];
             });
 
@@ -260,9 +260,9 @@ class WebSocketContainerController extends Controller
     {
         return match ($container->parent_type) {
             DockerContainer::PARENT_TYPE_PLAYER => 'Player #' . $player->id,
-            DockerContainer::PARENT_TYPE_MAP => 'Map #' . ($player->birth_region_id ?? '-'),
+            DockerContainer::PARENT_TYPE_MAP => 'Map #' . ($player->map_detail_id ?? '-'),
             DockerContainer::PARENT_TYPE_CACHE_SYNC => 'CacheSync #' . $player->id,
-            DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT => 'ChimicalElement #' . ($player->birth_region_id ?? '-'),
+            DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT => 'ChimicalElement #' . ($player->map_detail_id ?? '-'),
             DockerContainer::PARENT_TYPE_ENTITY => 'Entity #' . $container->parent_id,
             DockerContainer::PARENT_TYPE_ELEMENT_HAS_POSITION => 'Element #' . $container->parent_id,
             Container::PARENT_TYPE_EVOLUTION => 'Evolution #' . $player->id,

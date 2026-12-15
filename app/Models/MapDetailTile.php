@@ -22,4 +22,9 @@ class MapDetailTile extends Model
     {
         return $this->belongsTo(MapDetail::class);
     }
+
+    public function mapDetailTileElements()
+    {
+        return $this->hasMany(MapDetailTileElement::class);
+    }
 }

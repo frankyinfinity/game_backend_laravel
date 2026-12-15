@@ -366,7 +366,7 @@ class BrainFlowController extends Controller
 
         $candidates = $this->movementCandidates($elementHasPosition, $radius);
         if ($candidates === null) {
-            return response()->json(['success' => false, 'message' => 'Player/birthRegion non trovati'], 404);
+            return response()->json(['success' => false, 'message' => 'Player/mapDetail non trovati'], 404);
         }
 
         return response()->json([
@@ -406,14 +406,14 @@ class BrainFlowController extends Controller
      */
     private function movementCandidates(ElementHasPosition $elementHasPosition, int $range): ?array
     {
-        $player = Player::query()->with('birthRegion')->find((int) $elementHasPosition->player_id);
-        if ($player === null || $player->birthRegion === null) {
+        $player = Player::query()->with('mapDetail')->find((int) $elementHasPosition->player_id);
+        if ($player === null || $player->mapDetail === null) {
             return null;
         }
 
-        $birthRegion = $player->birthRegion;
-        $tiles = Helper::getBirthRegionTiles($birthRegion);
-        $solidMap = Helper::getMapSolidTiles($tiles, $birthRegion);
+        $mapDetail = $player->mapDetail;
+        $tiles = Helper::getMapDetailTiles($mapDetail);
+        $solidMap = Helper::getMapSolidTilesMapDetail($tiles, $mapDetail);
 
         $centerI = (int) $elementHasPosition->tile_i;
         $centerJ = (int) $elementHasPosition->tile_j;
@@ -424,7 +424,7 @@ class BrainFlowController extends Controller
                 if ($i === $centerI && $j === $centerJ) {
                     continue;
                 }
-                if ($i < 0 || $j < 0 || $i >= (int) $birthRegion->height || $j >= (int) $birthRegion->width) {
+                if ($i < 0 || $j < 0 || $i >= (int) $mapDetail->grid_height || $j >= (int) $mapDetail->grid_width) {
                     continue;
                 }
                 if (($solidMap[$i][$j] ?? 'X') !== '0') {

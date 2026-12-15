@@ -78,11 +78,11 @@ class ElementDraw
         // Save position in Database only when no existing record is provided.
         $elementHasPosition = $this->elementHasPosition;
         if ($elementHasPosition === null) {
-            $birthRegionId = \App\Models\Player::find($this->playerId)->birth_region_id;
+            $mapDetailId = \App\Models\Player::find($this->playerId)->map_detail_id;
             $elementHasPosition = ElementHasPosition::query()->create([
                 'player_id' => $this->playerId,
                 'session_id' => $this->sessionId,
-                'birth_region_id' => $birthRegionId,
+                'map_detail_id' => $mapDetailId,
                 'element_id' => $this->element->id,
                 'uid' => $uid,
                 'tile_i' => $this->tileI,

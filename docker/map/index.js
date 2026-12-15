@@ -7,12 +7,12 @@ const WebSocket = require('ws');
 const backendUrl = process.env.BACKEND_URL;
 const apiUserEmail = process.env.API_USER_EMAIL;
 const apiUserPassword = process.env.API_USER_PASSWORD;
-const birthRegionId = process.env.BIRTH_REGION_ID;
+const mapDetailId = process.env.MAP_DETAIL_ID;
 const wsPort = process.env.WS_PORT || 8080;
 
 console.log(`Map service started.`);
 console.log(`Using Credentials: ${apiUserEmail} / ${apiUserPassword ? '******' : 'MISSING'}`);
-console.log(`Birth Region ID: ${birthRegionId || 'MISSING'}`);
+console.log(`Map Detail ID: ${mapDetailId || 'MISSING'}`);
 console.log(`WebSocket Port: ${wsPort}`);
 
 // function to handle login and session
@@ -92,7 +92,7 @@ function handleWebSocketCommand(data, ws) {
       success: true,
       request_id: requestId,
       command: 'get_tile_coordinates',
-      birth_region_id: birthRegionId,
+      map_detail_id: mapDetailId,
       tile_coordinates: tileCoordinates,
       dimensions: tileCoordinates && tileCoordinates.length
         ? { rows: tileCoordinates.length, cols: tileCoordinates[0]?.length || 0 }
@@ -131,7 +131,7 @@ function handleWebSocketCommand(data, ws) {
     return;
   }
 
-  if (command === 'get_birth_region_details') {
+  if (command === 'get_map_detail_details') {
     const tileI = params ? params.tile_i : undefined;
     const tileJ = params ? params.tile_j : undefined;
 
@@ -169,7 +169,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({
     success: true,
     message: 'Connected to map websocket',
-    birth_region_id: birthRegionId,
+    map_detail_id: mapDetailId,
   }));
 
   ws.on('message', (message) => {
@@ -251,7 +251,7 @@ function performLogin() {
       updateSession(resPost);
 
       if (resPost.statusCode === 302 || resPost.statusCode === 200 || resPost.statusCode === 204) {
-        console.log('Login successful, running initial get_tiles_by_birth_region...');
+        console.log('Login successful, running initial get_tiles_by_map_detail...');
         bootstrapAndStartLoop();
       } else {
         console.error(`Login failed with status: ${resPost.statusCode}`);
@@ -272,9 +272,9 @@ async function bootstrapAndStartLoop() {
   try {
     const initialTiles = await callGetTilesByBirthRegion();
     latestTilesByBirthRegion = initialTiles;
-    console.log('[Map] Initial get_tiles_by_birth_region completed.');
+    console.log('[Map] Initial get_tiles_by_map_detail completed.');
   } catch (error) {
-    console.error(`[Map] Initial get_tiles_by_birth_region error: ${error.message}`);
+    console.error(`[Map] Initial get_tiles_by_map_detail error: ${error.message}`);
   }
 
   // Fetch walkable finché non è disponibile (retry automatico, si ferma quando
@@ -289,10 +289,10 @@ async function bootstrapAndStartLoop() {
     callGetBirthRegionDetails()
       .then((details) => {
         latestBirthRegionDetails = details;
-        console.log('[Map] Initial get_birth_region_details completed.');
+        console.log('[Map] Initial get_map_detail_details completed.');
       })
       .catch((error) => {
-        console.error(`[Map] Initial get_birth_region_details error: ${error.message}`);
+        console.error(`[Map] Initial get_map_detail_details error: ${error.message}`);
       })
       .finally(() => {
         runBirthRegionDetailsCycle();
@@ -354,31 +354,31 @@ function callGameApi(path, payload, label) {
 function callSetElementInMap() {
   return callGameApi(
     '/api/auth/game/set_element_in_map',
-    { birth_region_id: birthRegionId },
+    { map_detail_id: mapDetailId },
     'set_element_in_map'
   );
 }
 
 function callGetTilesByBirthRegion() {
   return callGameApi(
-    '/api/auth/game/get_tiles_by_birth_region',
-    { birth_region_id: birthRegionId },
-    'get_tiles_by_birth_region'
+    '/api/auth/game/get_tiles_by_map_detail',
+    { map_detail_id: mapDetailId },
+    'get_tiles_by_map_detail'
   );
 }
 
 function callGetBirthRegionDetails() {
   return callGameApi(
-    '/api/auth/game/get_birth_region_details',
-    { birth_region_id: birthRegionId },
-    'get_birth_region_details'
+    '/api/auth/game/get_map_detail_details',
+    { map_detail_id: mapDetailId },
+    'get_map_detail_details'
   );
 }
 
 function callGetTileWalkable() {
   return callGameApi(
     '/api/auth/game/get_tile_walkable',
-    { birth_region_id: birthRegionId },
+    { map_detail_id: mapDetailId },
     'get_tile_walkable'
   );
 }
@@ -386,7 +386,7 @@ function callGetTileWalkable() {
 function callGetTileCoordinates() {
   return callGameApi(
     '/api/auth/game/get_tile_coordinates',
-    { birth_region_id: birthRegionId },
+    { map_detail_id: mapDetailId },
     'get_tile_coordinates'
   );
 }

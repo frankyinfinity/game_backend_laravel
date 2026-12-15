@@ -25,7 +25,8 @@ use App\Models\Player;
 use App\Models\Tile;
 use App\Models\ElementHasPosition;
 use App\Models\FamilyTile;
-use App\Models\BirthRegionDetail;
+use App\Models\MapDetail;
+use App\Models\MapDetailTile;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Log;
@@ -66,51 +67,11 @@ class GenerateMapJob implements ShouldQueue
         $tileSize = Helper::TILE_SIZE;
 
         $player = Player::find($player_id);
-        $birthRegion = $player->birthRegion;
-        $birthClimate = $birthRegion->birthClimate;
+        $mapDetail = $player->mapDetail;
+        $defaultTile = $mapDetail->json_climate['default_tile'] ?? null;
 
-        $tiles = Helper::getBirthRegionTiles($birthRegion);
+        $tiles = Helper::getMapDetailTiles($mapDetail);
         $tilesByCoord = [];
-
-        if (!$birthRegion->get_coordinate) {
-            $tileSize = Helper::TILE_SIZE;
-            $startX = Helper::MAP_START_X;
-            $startY = Helper::MAP_START_Y;
-
-            // Store the coordinates of the 4 corners and of the center of every tile
-            // (map pixel coordinates, same convention used to draw the map below)
-            foreach ($tiles as $tileRow) {
-                $tileI = (int) ($tileRow['i'] ?? $tileRow->i ?? 0);
-                $tileJ = (int) ($tileRow['j'] ?? $tileRow->j ?? 0);
-                $tilePixelX = $startX + $tileJ * $tileSize;
-                $tilePixelY = $startY + $tileI * $tileSize;
-
-                $detail = BirthRegionDetail::firstOrNew([
-                    'birth_region_id' => $birthRegion->id,
-                    'tile_i' => $tileI,
-                    'tile_j' => $tileJ,
-                ]);
-
-                $jsonTile = $tileRow['tile'] ?? $tileRow->tile ?? null;
-                if ($jsonTile !== null && !empty($jsonTile['id'])) {
-                    $detail->json_tile = $jsonTile;
-                }
-
-                $detail->json_coordinates = [
-                    'center' => ['x' => $tilePixelX + $tileSize / 2, 'y' => $tilePixelY + $tileSize / 2],
-                    'top_left' => ['x' => $tilePixelX, 'y' => $tilePixelY],
-                    'top_right' => ['x' => $tilePixelX + $tileSize, 'y' => $tilePixelY],
-                    'bottom_left' => ['x' => $tilePixelX, 'y' => $tilePixelY + $tileSize],
-                    'bottom_right' => ['x' => $tilePixelX + $tileSize, 'y' => $tilePixelY + $tileSize],
-                ];
-
-                $detail->save();
-            }
-
-            if ($tiles->isNotEmpty()) {
-                $birthRegion->update(['get_coordinate' => true]);
-            }
-        }
 
         foreach ($tiles as $tileRow) {
             $tileI = (int) ($tileRow['i'] ?? $tileRow->i ?? 0);
@@ -122,14 +83,14 @@ class GenerateMapJob implements ShouldQueue
         }
 
         // The position of every tile used for the drawing below comes from the
-        // coordinates stored on BirthRegionDetail (json_coordinates)
-        $detailsByCoord = BirthRegionDetail::query()
-            ->where('birth_region_id', $birthRegion->id)
+        // coordinates stored on MapDetailTile (json_coordinates)
+        $detailsByCoord = MapDetailTile::query()
+            ->where('map_detail_id', $mapDetail->id)
             ->get()
-            ->keyBy(fn (BirthRegionDetail $detail) => $detail->tile_i . ':' . $detail->tile_j);
+            ->keyBy(fn (MapDetailTile $detail) => $detail->tile_i . ':' . $detail->tile_j);
 
         $entities = Entity::query()
-            ->where('birth_region_id', $birthRegion->id)
+            ->where('map_detail_id', $mapDetail->id)
             ->where('state', Entity::STATE_LIFE)
             ->get();
 
@@ -165,7 +126,7 @@ class GenerateMapJob implements ShouldQueue
         $gatewayBaseUrl = 'ws://' . (string) config('remote_docker.docker_host_ip') . ':' . (int) config('remote_docker.websocket_gateway_port', 9001) . '/?port=';
         $jsContentClickTileTemplate = str_replace('__gateway_base__', $gatewayBaseUrl, $jsContentClickTileTemplate);
         $jsContentClickTileTemplate = str_replace('__PLAYER_ID__', (string) $player->id, $jsContentClickTileTemplate);
-        $jsContentClickTileTemplate = str_replace('__MAP_CONTAINER_NAME__', 'map_' . $birthRegion->id, $jsContentClickTileTemplate);
+        $jsContentClickTileTemplate = str_replace('__MAP_CONTAINER_NAME__', 'map_' . $mapDetail->id, $jsContentClickTileTemplate);
         $jsContentPointerTileTemplate = file_get_contents($jsPathPointerTile);
 
         ObjectCache::buffer($player->actual_session_id);
@@ -200,25 +161,25 @@ class GenerateMapJob implements ShouldQueue
         $drawItems[] = (new ObjectCode($scorePollScript, 500))->get();
 
         // Draw background image
-        if ($birthRegion->imagename) {
+        if ($mapDetail->image) {
             $bgImage = new Image('map_background');
-            $bgImage->setSrc('/storage/birth_regions/' . $birthRegion->id . '/' . $birthRegion->imagename);
+            $bgImage->setSrc('/storage/map_detail_image/' . $mapDetail->image);
             $bgImage->setOrigin($startPixelX, $pixelY);
-            $bgImage->setSize($birthRegion->width * $tileSize, $birthRegion->height * $tileSize);
+            $bgImage->setSize($mapDetail->grid_width * $tileSize, $mapDetail->grid_height * $tileSize);
             $bgImageJson = ScrollGroup::attach($bgImage->buildJson(), Helper::MAP_SCROLL_GROUP_MAIN);
             $objectDraw = new ObjectDraw($bgImageJson, $player->actual_session_id);
             $drawItems[] = $objectDraw->get();
         }
 
-        for ($i = 0; $i < $birthRegion->height; $i++) {
-            for ($j = 0; $j < $birthRegion->width; $j++) {
+        for ($i = 0; $i < $mapDetail->grid_height; $i++) {
+            for ($j = 0; $j < $mapDetail->grid_width; $j++) {
 
                 // Top-left corner of the tile, read from the stored coordinates
                 $topLeft = $detailsByCoord->get($i . ':' . $j)?->json_coordinates['top_left'] ?? null;
                 $pixelX = (int) ($topLeft['x'] ?? $startPixelX + $j * $tileSize);
                 $pixelY = (int) ($topLeft['y'] ?? Helper::MAP_START_Y + $i * $tileSize);
 
-                $tile = $birthClimate->default_tile;
+                $tile = $defaultTile;
                 $searchTile = $tilesByCoord[$i . ':' . $j] ?? null;
                 if ($searchTile !== null) {
                     $tile = $searchTile;
@@ -303,9 +264,9 @@ class GenerateMapJob implements ShouldQueue
             }
         }
 
-        // Draw all existing ElementHasPosition records for this birth_region that are LIFE.
+        // Draw all existing ElementHasPosition records for this map_detail that are LIFE.
         $existingElementPositions = ElementHasPosition::query()
-            ->where('birth_region_id', $birthRegion->id)
+            ->where('map_detail_id', $mapDetail->id)
             ->where('state', ElementHasPosition::STATE_LIFE)
             ->with('element')
             ->get();

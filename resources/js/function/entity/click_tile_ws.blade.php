@@ -126,7 +126,7 @@
                     if (!mapWs || mapWs.readyState !== WebSocket.OPEN) return;
 
                     mapWs.send(JSON.stringify({
-                        command: 'get_birth_region_details',
+                        command: 'get_map_detail_details',
                         params: {
                             tile_i: i,
                             tile_j: j
@@ -171,7 +171,7 @@
 
             var showTilePanel = function (mapWs) {
                 mapWs.send(JSON.stringify({
-                    command: 'get_birth_region_details',
+                    command: 'get_map_detail_details',
                     params: {
                         tile_i: i,
                         tile_j: j

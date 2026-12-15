@@ -121,8 +121,8 @@ class DiagnoseWebSocketContainersCommand extends Command
             return DockerContainer::query()
                 ->where(function ($q) use ($player, $entityIds, $elementIds) {
                     $q->where(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_PLAYER)->where('parent_id', $player->id))
-                        ->orWhere(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_MAP)->where('parent_id', $player->birth_region_id))
-                        ->orWhere(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT)->where('parent_id', $player->birth_region_id))
+                        ->orWhere(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_MAP)->where('parent_id', $player->map_detail_id))
+                        ->orWhere(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT)->where('parent_id', $player->map_detail_id))
                         ->orWhere(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_OBJECTIVE)->where('parent_id', $player->id))
                         ->orWhere(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_CACHE_SYNC)->where('parent_id', $player->id))
                         ->orWhere(fn($sq) => $sq->where('parent_type', DockerContainer::PARENT_TYPE_ENTITY)->whereIn('parent_id', $entityIds))

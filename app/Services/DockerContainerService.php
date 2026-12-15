@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Helper\Helper;
-use App\Models\BirthRegion;
+use App\Models\MapDetail;
 use App\Models\Container;
 use App\Models\Entity;
 use App\Models\ElementHasPosition;
@@ -58,13 +58,13 @@ class DockerContainerService
             throw new RuntimeException("Nessuna entity trovata per il player {$player->id}");
         }
 
-        $birthRegion = BirthRegion::query()->find($player->birth_region_id);
-        if (!$birthRegion) {
-            throw new RuntimeException("Nessuna birthRegion trovata per il player {$player->id}");
+        $mapDetail = MapDetail::query()->find($player->map_detail_id);
+        if (!$mapDetail) {
+            throw new RuntimeException("Nessun mapDetail trovato per il player {$player->id}");
         }
 
         // Crea PRIMA il map container: le entity hanno bisogno della sua ws_port reale
-        $mapContainer = $this->createMapContainer($birthRegion, $player->id, false);
+        $mapContainer = $this->createMapContainer($mapDetail, $player->id, false);
         $mapWsPort = $mapContainer && $mapContainer->ws_port ? (int) $mapContainer->ws_port : null;
 
         foreach ($entities as $entity) {
@@ -75,7 +75,7 @@ class DockerContainerService
         $this->createPlayerContainer($player, false);
         $this->createObjectiveContainer($player, false);
         $this->createCacheSyncContainer($player, false);
-        $this->createChimicalElementContainer($birthRegion, $player->id, false);
+        $this->createChimicalElementContainer($mapDetail, $player->id, false);
         $this->createScoreContainer($player, false);
         $this->createAlertContainer($player, false);
         $this->createEvolutionContainer($player, false);
@@ -214,18 +214,18 @@ class DockerContainerService
         ]);
     }
 
-    public function createMapContainer(BirthRegion $birthRegion, int $playerId, bool $start = false): Container
+    public function createMapContainer(MapDetail $mapDetail, int $playerId, bool $start = false): Container
     {
         $imageName = 'map:latest';
         $this->ensureImageExists($imageName);
 
         $wsPort = $this->nextWsPort();
-        $name = 'map_' . $birthRegion->id;
+        $name = 'map_' . $mapDetail->id;
         $env = [
             'BACKEND_URL=' . $this->backendUrl(),
             'API_USER_EMAIL=' . (env('API_USER_EMAIL') ?: 'api@email.it'),
             'API_USER_PASSWORD=' . (env('API_USER_PASSWORD') ?: 'api'),
-            'BIRTH_REGION_ID=' . $birthRegion->id,
+            'MAP_DETAIL_ID=' . $mapDetail->id,
             'WS_PORT=' . $wsPort,
         ];
 
@@ -245,7 +245,7 @@ class DockerContainerService
             'container_id' => $containerId,
             'name' => $name,
             'parent_type' => Container::PARENT_TYPE_MAP,
-            'parent_id' => $birthRegion->id,
+            'parent_id' => $mapDetail->id,
             'ws_port' => $wsPort,
             'image_id' => $this->getImageIdFromDockerName($imageName),
         ]);
@@ -357,17 +357,17 @@ class DockerContainerService
         ]);
     }
 
-    public function createChimicalElementContainer(BirthRegion $birthRegion, int $playerId, bool $start = false): Container
+    public function createChimicalElementContainer(MapDetail $mapDetail, int $playerId, bool $start = false): Container
     {
         $imageName = 'chimical-element:latest';
         $this->ensureImageExists($imageName);
 
-        $name = 'chimical_element_' . $birthRegion->id;
+        $name = 'chimical_element_' . $mapDetail->id;
         $env = [
             'BACKEND_URL=' . $this->backendUrl(),
             'API_USER_EMAIL=' . (env('API_USER_EMAIL') ?: 'api@email.it'),
             'API_USER_PASSWORD=' . (env('API_USER_PASSWORD') ?: 'api'),
-            'BIRTH_REGION_ID=' . $birthRegion->id,
+            'MAP_DETAIL_ID=' . $mapDetail->id,
         ];
         $labels = $this->playerGroupingLabels($playerId, 'chimical-element');
 
@@ -385,7 +385,7 @@ class DockerContainerService
             'container_id' => $containerId,
             'name' => $name,
             'parent_type' => Container::PARENT_TYPE_CHIMICAL_ELEMENT,
-            'parent_id' => $birthRegion->id,
+            'parent_id' => $mapDetail->id,
             'ws_port' => null,
             'image_id' => $this->getImageIdFromDockerName($imageName),
         ]);
@@ -683,13 +683,13 @@ class DockerContainerService
     private function resolveMapWsPort(int $playerId): ?int
     {
         $player = Player::query()->find($playerId);
-        if (!$player || (int) $player->birth_region_id <= 0) {
+        if (!$player || (int) $player->map_detail_id <= 0) {
             return null;
         }
 
         $mapContainer = Container::query()
             ->where('parent_type', Container::PARENT_TYPE_MAP)
-            ->where('parent_id', $player->birth_region_id)
+            ->where('parent_id', $player->map_detail_id)
             ->whereNotNull('ws_port')
             ->orderByDesc('id')
             ->first();
@@ -894,24 +894,24 @@ class DockerContainerService
             ->pluck('id')
             ->toArray();
 
-        $birthRegionId = (int) ($player->birth_region_id ?? 0);
+        $mapDetailId = (int) ($player->map_detail_id ?? 0);
 
         return Container::query()
-            ->where(function ($q) use ($entityIds, $birthRegionId, $player, $elementHasPositionIds) {
+            ->where(function ($q) use ($entityIds, $mapDetailId, $player, $elementHasPositionIds) {
                 if (!empty($entityIds)) {
                     $q->orWhere(function ($sq2) use ($entityIds) {
                         $sq2->where('parent_type', Container::PARENT_TYPE_ENTITY)
                             ->whereIn('parent_id', $entityIds);
                     });
                 }
-                if ($birthRegionId > 0) {
-                    $q->orWhere(function ($sq2) use ($birthRegionId) {
+                if ($mapDetailId > 0) {
+                    $q->orWhere(function ($sq2) use ($mapDetailId) {
                         $sq2->where('parent_type', Container::PARENT_TYPE_MAP)
-                            ->where('parent_id', $birthRegionId);
+                            ->where('parent_id', $mapDetailId);
                     });
-                    $q->orWhere(function ($sq2) use ($birthRegionId) {
+                    $q->orWhere(function ($sq2) use ($mapDetailId) {
                         $sq2->where('parent_type', Container::PARENT_TYPE_CHIMICAL_ELEMENT)
-                            ->where('parent_id', $birthRegionId);
+                            ->where('parent_id', $mapDetailId);
                     });
                 }
                 $q->orWhere(function ($sq2) use ($player) {
@@ -1168,10 +1168,9 @@ class DockerContainerService
                     return $player ? $this->createPlayerContainer($player, $start) : null;
 
                 case Container::PARENT_TYPE_MAP:
-                    $birthRegion = BirthRegion::find($parentId);
-                    // Cerchiamo un player associato a questa regione per il playerId richiesto nella creazione
-                    $player = Player::where('birth_region_id', $parentId)->first();
-                    return ($birthRegion && $player) ? $this->createMapContainer($birthRegion, $player->id, $start) : null;
+                    $mapDetail = MapDetail::find($parentId);
+                    $player = Player::where('map_detail_id', $parentId)->first();
+                    return ($mapDetail && $player) ? $this->createMapContainer($mapDetail, $player->id, $start) : null;
 
                 case Container::PARENT_TYPE_OBJECTIVE:
                     $player = Player::find($parentId);
@@ -1196,9 +1195,9 @@ class DockerContainerService
                     return $player ? $this->createCacheSyncContainer($player, $start) : null;
 
                 case Container::PARENT_TYPE_CHIMICAL_ELEMENT:
-                    $birthRegion = BirthRegion::find($parentId);
-                    $player = Player::where('birth_region_id', $parentId)->first();
-                    return ($birthRegion && $player) ? $this->createChimicalElementContainer($birthRegion, $player->id, $start) : null;
+                    $mapDetail = MapDetail::find($parentId);
+                    $player = Player::where('map_detail_id', $parentId)->first();
+                    return ($mapDetail && $player) ? $this->createChimicalElementContainer($mapDetail, $player->id, $start) : null;
 
                 case Container::PARENT_TYPE_SCORE:
                     $player = Player::find($parentId);
@@ -1225,11 +1224,11 @@ class DockerContainerService
     {
         $entities = Entity::whereHas('specie', fn($q) => $q->where('player_id', $player->id))->get();
         $elements = ElementHasPosition::where('player_id', $player->id)->get();
-        $birthRegion = BirthRegion::find($player->birth_region_id);
+        $mapDetail = MapDetail::find($player->map_detail_id);
 
         // 1. Cancella tutti i container esistenti per questo player
         $existingContainers = Container::query()
-            ->where(function ($q) use ($player, $birthRegion, $entities, $elements) {
+            ->where(function ($q) use ($player, $mapDetail, $entities, $elements) {
                 // Player container
                 $q->orWhere(function ($sq) use ($player) {
                     $sq->where('parent_type', Container::PARENT_TYPE_PLAYER)
@@ -1237,14 +1236,14 @@ class DockerContainerService
                 });
                 
                 // Map e ChimicalElement containers
-                if ($birthRegion) {
-                    $q->orWhere(function ($sq) use ($birthRegion) {
+                if ($mapDetail) {
+                    $q->orWhere(function ($sq) use ($mapDetail) {
                         $sq->where('parent_type', Container::PARENT_TYPE_MAP)
-                            ->where('parent_id', $birthRegion->id);
+                            ->where('parent_id', $mapDetail->id);
                     });
-                    $q->orWhere(function ($sq) use ($birthRegion) {
+                    $q->orWhere(function ($sq) use ($mapDetail) {
                         $sq->where('parent_type', Container::PARENT_TYPE_CHIMICAL_ELEMENT)
-                            ->where('parent_id', $birthRegion->id);
+                            ->where('parent_id', $mapDetail->id);
                     });
                 }
                 
@@ -1308,9 +1307,9 @@ class DockerContainerService
         // 2. Ricrea tutti i container da zero
         $newContainers = [];
 
-        if ($birthRegion) {
-            $newContainers[] = $this->createMapContainer($birthRegion, $player->id, $start);
-            $newContainers[] = $this->createChimicalElementContainer($birthRegion, $player->id, $start);
+        if ($mapDetail) {
+            $newContainers[] = $this->createMapContainer($mapDetail, $player->id, $start);
+            $newContainers[] = $this->createChimicalElementContainer($mapDetail, $player->id, $start);
             $newContainers[] = $this->createScoreContainer($player, $start);
         }
 

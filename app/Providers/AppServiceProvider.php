@@ -2,7 +2,7 @@
 
 namespace App\Providers;
 
-use App\Models\BirthRegion;
+use App\Models\MapDetail;
 use App\Models\BrainSchedule;
 use App\Models\DrawRequest;
 use App\Models\ElementHasPosition;
@@ -48,11 +48,11 @@ class AppServiceProvider extends ServiceProvider
         Relation::morphMap([
             'Entity'             => Entity::class,
             'Player'             => Player::class,
-            'Map'                => BirthRegion::class,
+            'Map'                => MapDetail::class,
             'Objective'          => Player::class,
             'ElementHasPosition' => ElementHasPosition::class,
             'CacheSync'          => Player::class,
-            'ChimicalElement'    => BirthRegion::class,
+            'ChimicalElement'    => MapDetail::class,
         ]);
 
         Region::observe(RegionObserver::class);

@@ -13,7 +13,7 @@ class TestController extends Controller
 {
     public function index()
     {
-        $players = Player::with(['user', 'birthRegion'])
+        $players = Player::with(['user', 'mapDetail'])
             ->orderByDesc('created_at')
             ->get();
 

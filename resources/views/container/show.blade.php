@@ -479,7 +479,7 @@
     <div class="player-summary-row">
         <span class="player-summary-item">Player <strong>#{{ $player->id }}</strong></span>
         <span class="player-summary-item">Utente <strong>{{ optional($player->user)->name ?? '-' }}</strong></span>
-        <span class="player-summary-item">Birth Region <strong>{{ optional($player->birthRegion)->name ?? $player->birth_region_id ?? '-' }}</strong></span>
+        <span class="player-summary-item">Map Detail <strong>{{ $player->mapDetail?->json_region['name'] ?? $player->map_detail_id ?? '-' }}</strong></span>
         <a href="{{ route('containers.index') }}" class="btn btn-danger btn-sm ml-auto">
             <i class="fa fa-backward"></i> Indietro
         </a>
@@ -2388,12 +2388,13 @@
             const REGION_WIDTH = {{ $regionWidth ?? 0 }};
             const REGION_HEIGHT = {{ $regionHeight ?? 0 }};
             const TILE_SIZE = 28;
-            const BIRTH_REGION_ID = {{ $player->birthRegion->id ?? 'null' }};
-            const BIRTH_REGION_IMAGENAME = '{{ $player->birthRegion->imagename ?? '' }}';
+            const MAP_DETAIL_ID = {{ $player->mapDetail?->id ?? 'null' }};
+            const MAP_DETAIL_IMAGE = '{{ $player->mapDetail?->image ?? '' }}';
             let selectedTileI = 0;
             let selectedTileJ = 0;
             let selectionApp = null;
             let selectionGraphics = {};
+            let mapTiles = [];
 
              // Initialize selection map
              function initSelectionMap() {
@@ -2433,12 +2434,30 @@
                    selectionApp.stage.addChild(gridLayer);
 
                    // Add background image if available
-                   if (BIRTH_REGION_ID && BIRTH_REGION_IMAGENAME) {
-                       const bgSprite = PIXI.Sprite.from('/storage/birth_regions/' + BIRTH_REGION_ID + '/' + BIRTH_REGION_IMAGENAME);
+                   if (MAP_DETAIL_IMAGE) {
+                       const bgSprite = PIXI.Sprite.from('/storage/map_detail_image/' + MAP_DETAIL_IMAGE);
                        bgSprite.width = width;
                        bgSprite.height = height;
                        backgroundLayer.addChild(bgSprite);
                    }
+
+                   // Draw terrain tiles (color + alpha by type)
+                   const terrainLayer = new PIXI.Container();
+                   terrainLayer.eventMode = 'none';
+                   selectionApp.stage.addChildAt(terrainLayer, 1);
+                   mapTiles.forEach(function (tileRow) {
+                       const ti = parseInt(tileRow.i, 10);
+                       const tj = parseInt(tileRow.j, 10);
+                       const tileData = tileRow.tile || {};
+                       const colorHex = tileData.color || '#888888';
+                       const isLiquid = (Number(tileData.type) === 1);
+                       const colorInt = parseInt(String(colorHex).replace('#', ''), 16);
+                       const g = new PIXI.Graphics();
+                       g.beginFill(colorInt, isLiquid ? 0.08 : 0.22);
+                       g.drawRect(tj * TILE_SIZE, ti * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                       g.endFill();
+                       terrainLayer.addChild(g);
+                   });
 
                    // Add white grid
                    const gridGraphics = new PIXI.Graphics();
@@ -2611,7 +2630,20 @@
             });
 
             $('#addElementModal').on('shown.bs.modal', function () {
-                initSelectionMap();
+                // Carica i tile della mapDetail (endpoint game.birth-region.tiles, basato su MapDetail)
+                $.ajax({
+                    url: '{{ route('game.birth-region.tiles') }}',
+                    type: 'GET',
+                    data: { player_id: PLAYER_ID },
+                    success: function (response) {
+                        mapTiles = (response && response.success && response.tiles) ? response.tiles : [];
+                        initSelectionMap();
+                    },
+                    error: function () {
+                        mapTiles = [];
+                        initSelectionMap();
+                    }
+                });
                 setTimeout(function () {
                     if (selectionApp) {
                         selectionApp.renderer.resize(selectionApp.view.width, selectionApp.view.height);

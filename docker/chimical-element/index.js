@@ -3,11 +3,11 @@ const http = require('http');
 const backendUrl = process.env.BACKEND_URL;
 const apiUserEmail = process.env.API_USER_EMAIL;
 const apiUserPassword = process.env.API_USER_PASSWORD;
-const birthRegionId = process.env.BIRTH_REGION_ID;
+const mapDetailId = process.env.MAP_DETAIL_ID;
 
 console.log(`ChimicalElement service started.`);
 console.log(`Using Credentials: ${apiUserEmail} / ${apiUserPassword ? '******' : 'MISSING'}`);
-console.log(`Birth Region ID: ${birthRegionId || 'MISSING'}`);
+console.log(`Map Detail ID: ${mapDetailId || 'MISSING'}`);
 
 let sessionCookie = null;
 let xsrfToken = null;
@@ -97,7 +97,7 @@ function callCalculateChimicalElement() {
       return;
     }
 
-    const payload = JSON.stringify({ birth_region_id: birthRegionId });
+    const payload = JSON.stringify({ map_detail_id: mapDetailId });
     const options = {
       hostname: new URL(backendUrl).hostname,
       port: new URL(backendUrl).port || 80,
@@ -153,7 +153,7 @@ function callConsumeChimicalElement() {
       return;
     }
 
-    const payload = JSON.stringify({ birth_region_id: birthRegionId });
+    const payload = JSON.stringify({ map_detail_id: mapDetailId });
     const options = {
       hostname: new URL(backendUrl).hostname,
       port: new URL(backendUrl).port || 80,

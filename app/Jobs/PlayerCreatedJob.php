@@ -4,15 +4,6 @@ namespace App\Jobs;
 
 use App\Models\Age;
 use App\Models\AgePlayer;
-use App\Models\BirthClimate;
-use App\Models\BirthPlanet;
-use App\Models\BirthRegion;
-use App\Models\BirthRegionDetail;
-use App\Models\BirthRegionDetailData;
-use App\Models\BirthRegionDiffusion;
-use App\Models\BirthRegionDiffusionDetail;
-use App\Models\BirthRegionLimit;
-use App\Models\BirthRegionLimitDetail;
 use App\Models\ChimicalElement;
 use App\Models\ComplexChimicalElement;
 use App\Models\FamilyTile;
@@ -96,10 +87,7 @@ class PlayerCreatedJob implements ShouldQueue
         $mapDetailId = $this->createMapAndResolveDetailId($player);
 
         // Initialize player
-        $birthRegionIds = $this->initializePlayerWithRegistrationData($player, $mapDetailId);
-        $this->populateBirthRegionLimits($player, $birthRegionIds);
-        $this->populateBirthRegionDiffusions($player, $birthRegionIds);
-        $this->populateBirthRegionDetailData($player, $birthRegionIds);
+        $this->initializePlayerWithRegistrationData($player, $mapDetailId);
 
         // Clone RuleChimicalElements for the player
         $this->cloneRuleChimicalElements($player);
@@ -465,97 +453,12 @@ class PlayerCreatedJob implements ShouldQueue
     /**
      * Initialize player with registration data.
      */
-    protected function initializePlayerWithRegistrationData(Player $player, ?int $mapDetailId = null): array
+    protected function initializePlayerWithRegistrationData(Player $player, ?int $mapDetailId = null): void
     {
 
         $data = $this->registrationData;
         if (!$data) {
-            return [];
-        }
-
-        // Clone Planet
-        $planet = Planet::find($data['planet_id']);
-        $region = Region::find($data['region_id']);
-
-        $birthPlanet = BirthPlanet::query()->create([
-            'planet_id' => $planet->id,
-            'name' => $planet->name,
-            'description' => $planet->description,
-        ]);
-
-        $birthRegionIds = [];
-        $regions = Region::query()
-            ->where('planet_id', $planet->id)
-            ->where('state', Region::STATE_COMPLETED)
-            ->orderBy('name')
-            ->whereNotNull('filename')
-            ->whereNotNull('modified_image')
-            ->get();
-
-        foreach ($regions as $itemRegion) {
-            $birthClimate = BirthClimate::query()->create([
-                'climate_id' => $itemRegion->climate->id,
-                'name' => $itemRegion->climate->name,
-                'started' => $itemRegion->climate->started,
-                'min_temperature' => $itemRegion->climate->min_temperature,
-                'max_temperature' => $itemRegion->climate->max_temperature,
-                'default_tile' => $itemRegion->climate->defaultTile,
-            ]);
-
-            $filename = $itemRegion->filename;
-            $imagename = $itemRegion->modified_image;
-            $birthRegion = BirthRegion::query()->create([
-                'region_id' => $itemRegion->id,
-                'birth_planet_id' => $birthPlanet->id,
-                'birth_climate_id' => $birthClimate->id,
-                'name' => $itemRegion->name,
-                'width' => $itemRegion->width,
-                'height' => $itemRegion->height,
-                'description' => $itemRegion->description,
-                'filename' => $filename,
-                'imagename' => $imagename,
-            ]);
-
-            $birthRegionIds[] = $birthRegion->id;
-
-            $jsonEntries = [];
-            if ($filename !== null) {
-                $jsonContent = Storage::disk('regions')->get($itemRegion->id . '/' . $filename);
-                $json = json_decode($jsonContent, true);
-                $jsonData = json_encode($json, JSON_PRETTY_PRINT);
-                Storage::disk('birth_regions')->put($birthRegion->id . '/' . $filename, $jsonData);
-
-                if (is_array($json)) {
-                    foreach ($json as $entry) {
-                        $tileI = $entry['i'] ?? 0;
-                        $tileJ = $entry['j'] ?? 0;
-                        $jsonEntries[$tileI . ':' . $tileJ] = $entry;
-                    }
-                }
-            }
-
-            if ($imagename !== null && Storage::disk('map_tile')->exists($itemRegion->id . '/' . $imagename)) {
-                $imageContent = Storage::disk('map_tile')->get($itemRegion->id . '/' . $imagename);
-                Storage::disk('birth_regions')->put($birthRegion->id . '/' . $imagename, $imageContent);
-            }
-
-            $defaultTile = $birthClimate->default_tile;
-            for ($ti = 0; $ti < $itemRegion->height; $ti++) {
-                for ($tj = 0; $tj < $itemRegion->width; $tj++) {
-                    $entry = $jsonEntries[$ti . ':' . $tj] ?? null;
-                    $tileData = $entry['tile'] ?? $defaultTile;
-                    $generatorData = $entry['generator'] ?? null;
-
-                    $birthRegionDetail = BirthRegionDetail::query()->create([
-                        'birth_region_id' => $birthRegion->id,
-                        'tile_i' => $ti,
-                        'tile_j' => $tj,
-                        'json_tile' => json_encode($tileData),
-                        'json_generator' => $generatorData ? json_encode($generatorData) : null,
-                    ]);
-
-                }
-            }
+            return;
         }
 
         // Update Player con map_detail_id (la Map e' gia' stata creata in handle)
@@ -579,8 +482,6 @@ class PlayerCreatedJob implements ShouldQueue
             'name' => $data['name_specie'],
             'luca' => true,
         ]);
-
-        return $birthRegionIds;
 
     }
 
@@ -751,200 +652,6 @@ class PlayerCreatedJob implements ShouldQueue
                         'duration' => $effect->duration,
                     ]);
                 }
-            }
-        }
-    }
-
-    /**
-     * Populate BirthRegionLimit and BirthRegionLimitDetail for the player's birth regions.
-     */
-    protected function populateBirthRegionLimits(Player $player, ?array $birthRegionIds = null): void
-    {
-        Log::info('populateBirthRegionLimits called', ['player_id' => $player->id]);
-
-        if ($birthRegionIds !== null) {
-            $birthRegions = BirthRegion::whereIn('id', $birthRegionIds)->limit(30)->get();
-        } else {
-            Log::info('No birth_planet_id in registrationData', ['registrationData' => $player->registrationData]);
-
-            return;
-        }
-
-        foreach ($birthRegions as $birthRegion) {
-            Log::info('Processing birth region', ['birth_region_id' => $birthRegion->id]);
-
-            $familyTiles = FamilyTile::query()->get();
-            Log::info('Found family tiles', ['count' => $familyTiles->count()]);
-
-            foreach ($familyTiles as $familyTile) {
-                Log::info('Creating BirthRegionLimit for family tile', ['family_tile_id' => $familyTile->id]);
-
-                $birthRegionLimit = BirthRegionLimit::firstOrCreate([
-                    'birth_region_id' => $birthRegion->id,
-                    'family_tile_id' => $familyTile->id,
-                ], [
-                    'json_family_tile' => $familyTile->toArray(),
-                ]);
-
-                Log::info('BirthRegionLimit created or found', ['id' => $birthRegionLimit->id]);
-
-                // Only create details if not exists
-                if ($birthRegionLimit->birthRegionLimitDetails->isEmpty()) {
-                    // Chemical elements
-                    $chemicalElements = ChimicalElement::all();
-                    foreach ($chemicalElements as $element) {
-                        $limitValue = FamilyTileLimit::where('family_tile_id', $familyTile->id)
-                            ->where('chimical_element_id', $element->id)
-                            ->value('limit_value');
-                        if ($limitValue === null) {
-                            $limitValue = FamilyTile::DEFAULT_LIMIT_VALUE;
-                        }
-
-                        BirthRegionLimitDetail::create([
-                            'birth_region_limit_id' => $birthRegionLimit->id,
-                            'json_chimical_element' => $element->toArray(),
-                            'limit_value' => $limitValue,
-                        ]);
-                    }
-
-                    // Complex chemical elements
-                    $complexElements = ComplexChimicalElement::all();
-                    foreach ($complexElements as $element) {
-                        $limitValue = FamilyTileLimit::where('family_tile_id', $familyTile->id)
-                            ->where('complex_chimical_element_id', $element->id)
-                            ->value('limit_value');
-                        if ($limitValue === null) {
-                            $limitValue = FamilyTile::DEFAULT_LIMIT_VALUE;
-                        }
-
-                        BirthRegionLimitDetail::create([
-                            'birth_region_limit_id' => $birthRegionLimit->id,
-                            'json_complex_chimical_element' => $element->toArray(),
-                            'limit_value' => $limitValue,
-                        ]);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Populate BirthRegionDiffusion and BirthRegionDiffusionDetail for the player's birth regions.
-     */
-    protected function populateBirthRegionDiffusions(Player $player, ?array $birthRegionIds = null): void
-    {
-        Log::info('populateBirthRegionDiffusions called', ['player_id' => $player->id]);
-
-        if ($birthRegionIds !== null) {
-            $birthRegions = BirthRegion::whereIn('id', $birthRegionIds)->limit(30)->get();
-        } else {
-            Log::info('No birth_planet_id in registrationData', ['registrationData' => $player->registrationData]);
-
-            return;
-        }
-
-        foreach ($birthRegions as $birthRegion) {
-            Log::info('Processing birth region for diffusions', ['birth_region_id' => $birthRegion->id]);
-
-            $familyTiles = FamilyTile::query()->get();
-            Log::info('Found family tiles for diffusions', ['count' => $familyTiles->count()]);
-
-            foreach ($familyTiles as $familyTile) {
-                Log::info('Creating BirthRegionDiffusion for family tile', ['family_tile_id' => $familyTile->id]);
-
-                $birthRegionDiffusion = BirthRegionDiffusion::firstOrCreate([
-                    'birth_region_id' => $birthRegion->id,
-                    'family_tile_id' => $familyTile->id,
-                ], [
-                    'json_family_tile' => $familyTile->toArray(),
-                ]);
-
-                Log::info('BirthRegionDiffusion created or found', ['id' => $birthRegionDiffusion->id]);
-
-                // Only create details if not exists
-                if ($birthRegionDiffusion->birthRegionDiffusionDetails->isEmpty()) {
-                    $diffusions = FamilyTileDiffusion::where('family_tile_id', $familyTile->id)->get();
-                    foreach ($diffusions as $diffusion) {
-                        $jsonElement = null;
-                        if ($diffusion->chimical_element_id) {
-                            $element = $diffusion->chimicalElement;
-                            $jsonElement = $element ? json_encode([
-                                'id' => $element->id,
-                                'name' => $element->name,
-                                'symbol' => $element->symbol,
-                            ]) : null;
-                        } elseif ($diffusion->complex_chimical_element_id) {
-                            $element = $diffusion->complexChimicalElement;
-                            $jsonElement = $element ? json_encode([
-                                'id' => $element->id,
-                                'name' => $element->name,
-                                'symbol' => $element->symbol,
-                            ]) : null;
-                        }
-
-                        if ($jsonElement) {
-                            BirthRegionDiffusionDetail::create([
-                                'birth_region_diffusion_id' => $birthRegionDiffusion->id,
-                                'json_chimical_element' => $diffusion->chimical_element_id ? $jsonElement : null,
-                                'json_complex_chimical_element' => $diffusion->complex_chimical_element_id ? $jsonElement : null,
-                                'from' => $diffusion->from,
-                                'to' => $diffusion->to,
-                            ]);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Populate BirthRegionDetailData for the player's birth regions.
-     */
-    protected function populateBirthRegionDetailData(Player $player, ?array $birthRegionIds = null): void
-    {
-        Log::info('populateBirthRegionDetailData called', ['player_id' => $player->id]);
-
-        if ($birthRegionIds === null) {
-            Log::info('No birth_region_ids provided', ['player_id' => $player->id]);
-            return;
-        }
-
-        $birthRegionDetails = BirthRegionDetail::whereIn('birth_region_id', $birthRegionIds)->get();
-
-        foreach ($birthRegionDetails as $birthRegionDetail) {
-            $tileData = is_string($birthRegionDetail->json_tile)
-                ? json_decode($birthRegionDetail->json_tile, true)
-                : $birthRegionDetail->json_tile;
-
-            $familyTileId = is_array($tileData) ? ($tileData['family_tile_id'] ?? null) : $tileData;
-
-            if (!$familyTileId) {
-                continue;
-            }
-
-            $birthRegionDiffusion = BirthRegionDiffusion::query()
-                ->where('birth_region_id', $birthRegionDetail->birth_region_id)
-                ->where('family_tile_id', $familyTileId)
-                ->first();
-
-            if (!$birthRegionDiffusion) {
-                continue;
-            }
-
-            foreach ($birthRegionDiffusion->birthRegionDiffusionDetails as $diffusionDetail) {
-
-                $quantity = rand($diffusionDetail->from, $diffusionDetail->to);
-                if ($quantity === 0) {
-                    continue;
-                }
-
-                BirthRegionDetailData::query()->create([
-                    'birth_region_detail_id' => $birthRegionDetail->id,
-                    'json_chimical_element' => $diffusionDetail->json_chimical_element,
-                    'json_complex_chimical_element' => $diffusionDetail->json_complex_chimical_element,
-                    'quantity' => $quantity,
-                ]);
-
             }
         }
     }

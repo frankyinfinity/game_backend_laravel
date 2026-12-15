@@ -18,7 +18,7 @@ class WebSocketController extends Controller
     public function listPlayersDataTable(Request $request)
     {
         $query = Player::query()
-            ->with(['user', 'birthRegion'])
+            ->with(['user', 'mapDetail'])
             ->orderBy('id')
             ->get();
 
@@ -27,14 +27,14 @@ class WebSocketController extends Controller
                 return $player->user?->name ?? '-';
             })
             ->addColumn('birth_region_name', function (Player $player) {
-                return $player->birthRegion?->name ?? (string) ($player->birth_region_id ?? '-');
+                return $player->mapDetail?->json_region['name'] ?? (string) ($player->map_detail_id ?? '-');
             })
             ->toJson();
     }
 
     public function show(Player $player)
     {
-        $player->load(['user', 'birthRegion']);
+        $player->load(['user', 'mapDetail']);
 
         $entityIds = Entity::query()
             ->whereHas('specie', function ($query) use ($player) {
@@ -56,11 +56,11 @@ class WebSocketController extends Controller
                 })
                     ->orWhere(function ($subQuery) use ($player) {
                         $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_MAP)
-                            ->where('parent_id', $player->birth_region_id);
+                            ->where('parent_id', $player->map_detail_id);
                     })
                     ->orWhere(function ($subQuery) use ($player) {
                         $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT)
-                            ->where('parent_id', $player->birth_region_id);
+                            ->where('parent_id', $player->map_detail_id);
                     })
                     ->orWhere(function ($subQuery) use ($player) {
                         $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_OBJECTIVE)

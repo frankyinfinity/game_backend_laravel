@@ -2,9 +2,8 @@
 
 namespace App\Jobs;
 
-use App\Models\BirthRegion;
-use App\Models\BirthRegionDetail;
-use App\Models\BirthRegionDetailData;
+use App\Models\MapDetail;
+use App\Models\MapDetailTileElement;
 use App\Models\Player;
 use App\Models\PlayerValue;
 use App\Models\Entity;
@@ -25,30 +24,30 @@ class ConsumeChimicalElementJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    protected $birthRegionId;
+    protected $mapDetailId;
 
-    public function __construct(int $birthRegionId)
+    public function __construct(int $mapDetailId)
     {
-        $this->birthRegionId = $birthRegionId;
+        $this->mapDetailId = $mapDetailId;
     }
 
     public function handle(): void
     {
         ini_set('memory_limit', '-1');
-        $birthRegionId = $this->birthRegionId;
+        $mapDetailId = $this->mapDetailId;
 
-        $birthRegion = BirthRegion::find($birthRegionId);
-        if ($birthRegion === null) {
-            Log::warning('[ConsumeChimicalElementJob] Birth region non trovata', [
-                'birth_region_id' => $birthRegionId,
+        $mapDetail = MapDetail::find($mapDetailId);
+        if ($mapDetail === null) {
+            Log::warning('[ConsumeChimicalElementJob] Map detail non trovata', [
+                'map_detail_id' => $mapDetailId,
             ]);
             return;
         }
 
-        $player = Player::query()->where('birth_region_id', $birthRegionId)->first();
+        $player = Player::query()->where('map_detail_id', $mapDetailId)->first();
         if ($player === null) {
             Log::warning('[ConsumeChimicalElementJob] Player non trovato', [
-                'birth_region_id' => $birthRegionId,
+                'map_detail_id' => $mapDetailId,
             ]);
             return;
         }
@@ -63,19 +62,19 @@ class ConsumeChimicalElementJob implements ShouldQueue
         PlayerValue::setFlag($playerId, PlayerValue::KEY_CHIMICAL_ELEMENT_CONSUME, true);
 
         try {
-            $this->processConsumeChimicalElement($birthRegion, $player);
+            $this->processConsumeChimicalElement($mapDetail, $player);
         } finally {
             PlayerValue::setFlag($playerId, PlayerValue::KEY_CHIMICAL_ELEMENT_CONSUME, false);
         }
     }
 
-    private function processConsumeChimicalElement(BirthRegion $birthRegion, Player $player): void
+    private function processConsumeChimicalElement(MapDetail $mapDetail, Player $player): void
     {
-        $birthRegionId = $birthRegion->id;
+        $mapDetailId = $mapDetail->id;
         $playerId = $player->id;
 
         Log::info('[ConsumeChimicalElementJob] Chiamata ricevuta', [
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
         ]);
 
         $host = config('remote_docker.docker_host_ip');
@@ -102,11 +101,11 @@ class ConsumeChimicalElementJob implements ShouldQueue
             try {
                 $mapContainer = Container::query()
                     ->where('parent_type', Container::PARENT_TYPE_MAP)
-                    ->where('parent_id', $birthRegionId)
+                    ->where('parent_id', $mapDetailId)
                     ->whereNotNull('ws_port')
                     ->first();
                 if ($mapContainer === null || !$mapContainer->ws_port) {
-                    Log::info('[ConsumeChimicalElementJob] map container not found for birth_region ' . $birthRegionId);
+                    Log::info('[ConsumeChimicalElementJob] map container not found for map_detail ' . $mapDetailId);
                     continue;
                 }
 
@@ -231,7 +230,7 @@ class ConsumeChimicalElementJob implements ShouldQueue
                     Log::info('[ConsumeChimicalElementJob] consuming ' . count($toConsume) . ' elements for entity ' . $entity->uid . ': ' . json_encode(array_column($toConsume, 'name')));
                     
                     foreach ($toConsume as $element) {
-                        $detailData = BirthRegionDetailData::find($element['detail_data_id']);
+                        $detailData = MapDetailTileElement::find($element['detail_data_id']);
                         if ($detailData && $detailData->quantity > 0) {
                             $detailData->quantity--;
                             if ($detailData->quantity <= 0) {
@@ -267,11 +266,11 @@ class ConsumeChimicalElementJob implements ShouldQueue
             try {
                 $mapContainer = Container::query()
                     ->where('parent_type', Container::PARENT_TYPE_MAP)
-                    ->where('parent_id', $birthRegionId)
+                    ->where('parent_id', $mapDetailId)
                     ->whereNotNull('ws_port')
                     ->first();
                 if ($mapContainer === null || !$mapContainer->ws_port) {
-                    Log::info('[ConsumeChimicalElementJob] map container not found for birth_region ' . $birthRegionId);
+                    Log::info('[ConsumeChimicalElementJob] map container not found for map_detail ' . $mapDetailId);
                     continue;
                 }
 
@@ -396,7 +395,7 @@ class ConsumeChimicalElementJob implements ShouldQueue
                     Log::info('[ConsumeChimicalElementJob] consuming ' . count($toConsume) . ' elements for interactive element ' . $elementPosition->uid . ': ' . json_encode(array_column($toConsume, 'name')));
                     
                     foreach ($toConsume as $element) {
-                        $detailData = BirthRegionDetailData::find($element['detail_data_id']);
+                        $detailData = MapDetailTileElement::find($element['detail_data_id']);
                         if ($detailData && $detailData->quantity > 0) {
                             $detailData->quantity--;
                             if ($detailData->quantity <= 0) {
@@ -447,7 +446,7 @@ class ConsumeChimicalElementJob implements ShouldQueue
     private function queryTileDetails($socket, int $tileI, int $tileJ): array
     {
         $payload = [
-            'command' => 'get_birth_region_details',
+            'command' => 'get_map_detail_details',
             'params' => [
                 'tile_i' => $tileI,
                 'tile_j' => $tileJ,

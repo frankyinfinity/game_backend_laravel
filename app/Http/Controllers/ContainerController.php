@@ -29,7 +29,7 @@ class ContainerController extends Controller
     public function listPlayersDataTable(Request $request)
     {
         $query = Player::query()
-            ->with(['user', 'birthRegion'])
+            ->with(['user', 'mapDetail'])
             ->orderBy('id')
             ->get();
 
@@ -38,14 +38,14 @@ class ContainerController extends Controller
                 return $player->user?->name ?? '-';
             })
             ->addColumn('birth_region_name', function (Player $player) {
-                return $player->birthRegion?->name ?? (string) ($player->birth_region_id ?? '-');
+                return $player->mapDetail?->json_region['name'] ?? (string) ($player->map_detail_id ?? '-');
             })
             ->toJson();
     }
 
     public function show(Player $player, DockerContainerService $containerService)
     {
-        $player->load(['user', 'birthRegion']);
+        $player->load(['user', 'mapDetail']);
         $containers = [];
         $volume = [];
         $containerTypes = DockerContainer::parentTypeMeta();
@@ -57,12 +57,12 @@ class ContainerController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Get birth region dimensions for the selection map
+        // Get map detail dimensions for the selection map
         $regionWidth = 0;
         $regionHeight = 0;
-        if ($player->birthRegion) {
-            $regionWidth = $player->birthRegion->width;
-            $regionHeight = $player->birthRegion->height;
+        if ($player->mapDetail) {
+            $regionWidth = $player->mapDetail->grid_width;
+            $regionHeight = $player->mapDetail->grid_height;
         }
 
         return view('container.show', compact('player', 'containers', 'volume', 'containerTypes', 'interactiveElements', 'regionWidth', 'regionHeight'));
@@ -408,11 +408,11 @@ class ContainerController extends Controller
                 })
                     ->orWhere(function ($subQuery) use ($player) {
                         $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_MAP)
-                            ->where('parent_id', $player->birth_region_id);
+                            ->where('parent_id', $player->map_detail_id);
                     })
                     ->orWhere(function ($subQuery) use ($player) {
                         $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT)
-                            ->where('parent_id', $player->birth_region_id);
+                            ->where('parent_id', $player->map_detail_id);
                     })
                     ->orWhere(function ($subQuery) use ($player) {
                         $subQuery->where('parent_type', DockerContainer::PARENT_TYPE_OBJECTIVE)
@@ -449,9 +449,9 @@ class ContainerController extends Controller
     {
         return match ($container->parent_type) {
             DockerContainer::PARENT_TYPE_PLAYER => 'Player #' . $player->id,
-            DockerContainer::PARENT_TYPE_MAP => 'Map #' . ($player->birth_region_id ?? '-'),
+            DockerContainer::PARENT_TYPE_MAP => 'Map #' . ($player->map_detail_id ?? '-'),
             DockerContainer::PARENT_TYPE_CACHE_SYNC => 'CacheSync #' . $player->id,
-            DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT => 'ChimicalElement #' . ($player->birth_region_id ?? '-'),
+            DockerContainer::PARENT_TYPE_CHIMICAL_ELEMENT => 'ChimicalElement #' . ($player->map_detail_id ?? '-'),
             DockerContainer::PARENT_TYPE_SCORE => 'Score #' . $player->id,
             DockerContainer::PARENT_TYPE_ALERT => 'Alert #' . $player->id,
             DockerContainer::PARENT_TYPE_EVOLUTION => 'Evolution #' . $player->id,

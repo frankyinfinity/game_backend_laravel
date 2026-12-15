@@ -37,7 +37,7 @@ class AppbarDraw
         $this->drawItems = [];
         
         // Get player information
-        $this->player = Player::with(['birthPlanet', 'birthRegion', 'user'])
+        $this->player = Player::with(['mapDetail.map', 'user'])
             ->find($this->playerId);
         
         $this->build();

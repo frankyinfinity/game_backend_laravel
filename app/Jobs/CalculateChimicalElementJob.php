@@ -2,10 +2,10 @@
 
 namespace App\Jobs;
 
-use App\Models\BirthRegion;
-use App\Models\BirthRegionDetail;
-use App\Models\BirthRegionDetailData;
-use App\Models\BirthRegionLimit;
+use App\Models\MapDetail;
+use App\Models\MapDetailTile;
+use App\Models\MapDetailTileElement;
+use App\Models\MapDetailLimit;
 use App\Models\ComplexChimicalElement;
 use App\Models\FamilyTile;
 use App\Models\GeneratorChimicalElement;
@@ -21,11 +21,11 @@ class CalculateChimicalElementJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    protected $birthRegionId;
+    protected $mapDetailId;
 
-    public function __construct(int $birthRegionId)
+    public function __construct(int $mapDetailId)
     {
-        $this->birthRegionId = $birthRegionId;
+        $this->mapDetailId = $mapDetailId;
     }
 
     public function handle(): void
@@ -33,21 +33,21 @@ class CalculateChimicalElementJob implements ShouldQueue
         ini_set('memory_limit', '-1');
         set_time_limit(0);
 
-        $birthRegionId = $this->birthRegionId;
+        $mapDetailId = $this->mapDetailId;
 
-        $birthRegion = BirthRegion::find($birthRegionId);
-        if ($birthRegion === null) {
-            Log::warning('[CalculateChimicalElementJob] Birth region non trovata', [
-                'birth_region_id' => $birthRegionId,
+        $mapDetail = MapDetail::find($mapDetailId);
+        if ($mapDetail === null) {
+            Log::warning('[CalculateChimicalElementJob] Map detail non trovata', [
+                'map_detail_id' => $mapDetailId,
             ]);
 
             return;
         }
 
-        $player = \App\Models\Player::query()->where('birth_region_id', $birthRegion->id)->first();
+        $player = \App\Models\Player::query()->where('map_detail_id', $mapDetail->id)->first();
         if ($player === null) {
             Log::warning('[CalculateChimicalElementJob] Player non trovato', [
-                'birth_region_id' => $birthRegionId,
+                'map_detail_id' => $mapDetailId,
             ]);
 
             return;
@@ -57,29 +57,29 @@ class CalculateChimicalElementJob implements ShouldQueue
         PlayerValue::setFlag($playerId, PlayerValue::KEY_CHIMICAL_ELEMENT, true);
 
         try {
-            $this->processCalculateChimicalElement($birthRegion, $playerId);
+            $this->processCalculateChimicalElement($mapDetail, $playerId);
         } finally {
             PlayerValue::setFlag($playerId, PlayerValue::KEY_CHIMICAL_ELEMENT, false);
         }
     }
 
-    private function processCalculateChimicalElement(BirthRegion $birthRegion, int $playerId): void
+    private function processCalculateChimicalElement(MapDetail $mapDetail, int $playerId): void
     {
-        $birthRegionId = $birthRegion->id;
+        $mapDetailId = $mapDetail->id;
 
         Log::info('[CalculateChimicalElementJob] Chiamata ricevuta', [
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
         ]);
 
-        $detailsWithGenerators = BirthRegionDetail::query()
-            ->where('birth_region_id', $birthRegionId)
+        $detailsWithGenerators = MapDetailTile::query()
+            ->where('map_detail_id', $mapDetailId)
             ->whereNotNull('json_generator')
             ->get();
 
         $created = 0;
 
-        foreach ($detailsWithGenerators as $birthRegionDetail) {
-            $result = $this->processGeneratorDetail($birthRegionDetail);
+        foreach ($detailsWithGenerators as $mapDetailTile) {
+            $result = $this->processGeneratorDetail($mapDetailTile);
 
             if ($result === null) {
                 continue;
@@ -92,9 +92,9 @@ class CalculateChimicalElementJob implements ShouldQueue
 
             if ($maxRadius > 0) {
                 $this->distributeByRadius(
-                    $birthRegion,
-                    $birthRegionDetail->tile_i,
-                    $birthRegionDetail->tile_j,
+                    $mapDetail,
+                    $mapDetailTile->tile_i,
+                    $mapDetailTile->tile_j,
                     $result['json_chimical_element'],
                     $maxRadius,
                     $tickQuantity
@@ -103,31 +103,31 @@ class CalculateChimicalElementJob implements ShouldQueue
         }
 
         Log::info('[CalculateChimicalElementJob] Completato', [
-            'birth_region_id' => $birthRegionId,
+            'map_detail_id' => $mapDetailId,
             'details_with_generators' => $detailsWithGenerators->count(),
             'created' => $created,
         ]);
 
-        $this->generateComplexElements($birthRegion);
+        $this->generateComplexElements($mapDetail);
     }
 
-    private function generateComplexElements(BirthRegion $birthRegion): void
+    private function generateComplexElements(MapDetail $mapDetail): void
     {
         $complexElements = ComplexChimicalElement::query()
             ->with('details')
             ->get();
 
         foreach ($complexElements as $complexElement) {
-            $tilesWithElements = BirthRegionDetailData::query()
-                ->whereHas('birthRegionDetail', function ($q) use ($birthRegion) {
-                    $q->where('birth_region_id', $birthRegion->id);
+            $tilesWithElements = MapDetailTileElement::query()
+                ->whereHas('mapDetailTile', function ($q) use ($mapDetail) {
+                    $q->where('map_detail_id', $mapDetail->id);
                 })
                 ->where(function ($q) {
-                    $q->whereNotNull('json_chimical_element')
-                        ->orWhereNotNull('json_complex_chimical_element');
+                    $q->whereNotNull('json_chimical_element_id')
+                        ->orWhereNotNull('json_complex_chimical_element_id');
                 })
                 ->get()
-                ->groupBy('birth_region_detail_id');
+                ->groupBy('map_detail_tile_id');
 
             foreach ($tilesWithElements as $detailId => $elements) {
                 $canGenerate = true;
@@ -136,16 +136,16 @@ class CalculateChimicalElementJob implements ShouldQueue
                 foreach ($complexElement->details as $detail) {
                     $requiredElement = $elements->first(function ($el) use ($detail) {
                         if ($detail->chimical_element_id) {
-                            $jsonEl = is_string($el->json_chimical_element)
-                                ? json_decode($el->json_chimical_element, true)
-                                : $el->json_chimical_element;
+                            $jsonEl = is_string($el->json_chimical_element_id)
+                                ? json_decode($el->json_chimical_element_id, true)
+                                : $el->json_chimical_element_id;
 
                             return $jsonEl && ($jsonEl['id'] ?? null) == $detail->chimical_element_id;
                         }
                         if ($detail->complex_chimical_element_id) {
-                            $jsonEl = is_string($el->json_complex_chimical_element)
-                                ? json_decode($el->json_complex_chimical_element, true)
-                                : $el->json_complex_chimical_element;
+                            $jsonEl = is_string($el->json_complex_chimical_element_id)
+                                ? json_decode($el->json_complex_chimical_element_id, true)
+                                : $el->json_complex_chimical_element_id;
 
                             return $jsonEl && ($jsonEl['id'] ?? null) == $detail->complex_chimical_element_id;
                         }
@@ -180,24 +180,24 @@ class CalculateChimicalElementJob implements ShouldQueue
                         }
                     }
 
-                    $existingComplex = BirthRegionDetailData::query()
-                        ->where('birth_region_detail_id', $detailId)
-                        ->where('json_complex_chimical_element', $jsonComplexElement)
+                    $existingComplex = MapDetailTileElement::query()
+                        ->where('map_detail_tile_id', $detailId)
+                        ->where('json_complex_chimical_element_id', $jsonComplexElement)
                         ->first();
 
                     if ($existingComplex) {
-                        $birthRegionDetail = BirthRegionDetail::find($detailId);
-                        $limit = $birthRegionDetail ? $this->getLimitValue($birthRegion, $birthRegionDetail, $jsonComplexElement) : FamilyTile::DEFAULT_LIMIT_VALUE;
+                        $mapDetailTile = MapDetailTile::find($detailId);
+                        $limit = $mapDetailTile ? $this->getLimitValue($mapDetail, $mapDetailTile, $jsonComplexElement) : FamilyTile::DEFAULT_LIMIT_VALUE;
                         if ($existingComplex->quantity < $limit) {
                             $existingComplex->update([
                                 'quantity' => $existingComplex->quantity + 1,
                             ]);
                         }
                     } else {
-                        BirthRegionDetailData::query()->create([
-                            'birth_region_detail_id' => $detailId,
-                            'json_chimical_element' => null,
-                            'json_complex_chimical_element' => $jsonComplexElement,
+                        MapDetailTileElement::query()->create([
+                            'map_detail_tile_id' => $detailId,
+                            'json_chimical_element_id' => null,
+                            'json_complex_chimical_element_id' => $jsonComplexElement,
                             'quantity' => 1,
                         ]);
                     }
@@ -206,11 +206,11 @@ class CalculateChimicalElementJob implements ShouldQueue
         }
     }
 
-    private function getLimitValue(BirthRegion $birthRegion, BirthRegionDetail $birthRegionDetail, string $jsonElement): int
+    private function getLimitValue(MapDetail $mapDetail, MapDetailTile $mapDetailTile, string $jsonElement): int
     {
-        $tileData = is_string($birthRegionDetail->json_tile)
-            ? json_decode($birthRegionDetail->json_tile, true)
-            : $birthRegionDetail->json_tile;
+        $tileData = is_string($mapDetailTile->json_tile)
+            ? json_decode($mapDetailTile->json_tile, true)
+            : $mapDetailTile->json_tile;
 
         $familyTileId = is_array($tileData) ? ($tileData['family_tile_id'] ?? null) : $tileData;
 
@@ -218,19 +218,19 @@ class CalculateChimicalElementJob implements ShouldQueue
             return FamilyTile::DEFAULT_LIMIT_VALUE;
         }
 
-        $birthRegionLimit = BirthRegionLimit::query()
-            ->where('birth_region_id', $birthRegion->id)
+        $mapDetailLimit = MapDetailLimit::query()
+            ->where('map_detail_id', $mapDetail->id)
             ->where('family_tile_id', $familyTileId)
             ->first();
 
-        if (!$birthRegionLimit) {
+        if (!$mapDetailLimit) {
             return FamilyTile::DEFAULT_LIMIT_VALUE;
         }
 
         $elementData = json_decode($jsonElement, true);
         $elementId = $elementData['id'] ?? null;
 
-        $limitDetail = $birthRegionLimit->birthRegionLimitDetails()
+        $limitDetail = $mapDetailLimit->mapDetailLimitDetails()
             ->where(function ($q) use ($elementId) {
                 $q->where('json_chimical_element->id', $elementId)
                     ->orWhere('json_complex_chimical_element->id', $elementId);
@@ -242,11 +242,11 @@ class CalculateChimicalElementJob implements ShouldQueue
 
     }
 
-    private function processGeneratorDetail(BirthRegionDetail $birthRegionDetail): ?array
+    private function processGeneratorDetail(MapDetailTile $mapDetailTile): ?array
     {
-        $generatorData = is_string($birthRegionDetail->json_generator)
-            ? json_decode($birthRegionDetail->json_generator, true)
-            : $birthRegionDetail->json_generator;
+        $generatorData = is_string($mapDetailTile->json_generator)
+            ? json_decode($mapDetailTile->json_generator, true)
+            : $mapDetailTile->json_generator;
 
         if (!is_array($generatorData) || !isset($generatorData['id'])) {
             return null;
@@ -269,7 +269,7 @@ class CalculateChimicalElementJob implements ShouldQueue
     }
 
     private function distributeByRadius(
-        BirthRegion $birthRegion,
+        MapDetail $mapDetail,
         int $centerI,
         int $centerJ,
         ?string $jsonChimicalElement,
@@ -278,8 +278,8 @@ class CalculateChimicalElementJob implements ShouldQueue
     ): void {
         $allTiles = [];
 
-        $centerDetail = BirthRegionDetail::query()
-            ->where('birth_region_id', $birthRegion->id)
+        $centerDetail = MapDetailTile::query()
+            ->where('map_detail_id', $mapDetail->id)
             ->where('tile_i', $centerI)
             ->where('tile_j', $centerJ)
             ->first();
@@ -298,12 +298,12 @@ class CalculateChimicalElementJob implements ShouldQueue
                     $ni = $centerI + $di;
                     $nj = $centerJ + $dj;
 
-                    if ($ni < 0 || $nj < 0 || $ni >= $birthRegion->height || $nj >= $birthRegion->width) {
+                    if ($ni < 0 || $nj < 0 || $ni >= $mapDetail->grid_height || $nj >= $mapDetail->grid_width) {
                         continue;
                     }
 
-                    $detail = BirthRegionDetail::query()
-                        ->where('birth_region_id', $birthRegion->id)
+                    $detail = MapDetailTile::query()
+                        ->where('map_detail_id', $mapDetail->id)
                         ->where('tile_i', $ni)
                         ->where('tile_j', $nj)
                         ->first();
@@ -325,12 +325,12 @@ class CalculateChimicalElementJob implements ShouldQueue
             $availableTiles = [];
 
             foreach ($allTiles as $tile) {
-                $existingData = BirthRegionDetailData::query()
-                    ->where('birth_region_detail_id', $tile->id)
-                    ->where('json_chimical_element', $jsonChimicalElement)
+                $existingData = MapDetailTileElement::query()
+                    ->where('map_detail_tile_id', $tile->id)
+                    ->where('json_chimical_element_id', $jsonChimicalElement)
                     ->first();
 
-                $limit = $this->getLimitValue($birthRegion, $tile, $jsonChimicalElement);
+                $limit = $this->getLimitValue($mapDetail, $tile, $jsonChimicalElement);
 
                 if (!$existingData || $existingData->quantity < $limit) {
                     $availableTiles[] = $tile;
@@ -343,13 +343,13 @@ class CalculateChimicalElementJob implements ShouldQueue
 
             $target = $availableTiles[array_rand($availableTiles)];
 
-            $existingData = BirthRegionDetailData::query()
-                ->where('birth_region_detail_id', $target->id)
-                ->where('json_chimical_element', $jsonChimicalElement)
+            $existingData = MapDetailTileElement::query()
+                ->where('map_detail_tile_id', $target->id)
+                ->where('json_chimical_element_id', $jsonChimicalElement)
                 ->first();
 
             $currentQty = $existingData ? $existingData->quantity : 0;
-            $limit = $this->getLimitValue($birthRegion, $target, $jsonChimicalElement);
+            $limit = $this->getLimitValue($mapDetail, $target, $jsonChimicalElement);
             $spaceAvailable = $limit - $currentQty;
 
             if ($spaceAvailable <= 0) {
@@ -364,10 +364,10 @@ class CalculateChimicalElementJob implements ShouldQueue
                     'quantity' => $currentQty + $portion,
                 ]);
             } else {
-                BirthRegionDetailData::query()->create([
-                    'birth_region_detail_id' => $target->id,
-                    'json_chimical_element' => $jsonChimicalElement,
-                    'json_complex_chimical_element' => null,
+                MapDetailTileElement::query()->create([
+                    'map_detail_tile_id' => $target->id,
+                    'json_chimical_element_id' => $jsonChimicalElement,
+                    'json_complex_chimical_element_id' => null,
                     'quantity' => $portion,
                 ]);
             }

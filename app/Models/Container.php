@@ -65,12 +65,12 @@ class Container extends Model
     {
         \Illuminate\Database\Eloquent\Relations\Relation::morphMap([
             'Player' => Player::class,
-            'Map' => BirthRegion::class,
+            'Map' => MapDetail::class,
             'Objective' => Player::class,
             'Entity' => Entity::class,
             'ElementHasPosition' => ElementHasPosition::class,
             'CacheSync' => Player::class,
-            'ChimicalElement' => BirthRegion::class,
+            'ChimicalElement' => MapDetail::class,
             'Score' => Player::class,
             'Alert' => Player::class,
             'Evolution' => Player::class,

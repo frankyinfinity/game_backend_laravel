@@ -619,7 +619,7 @@ function findNextStepByDetectionLink(steps, fromNeuronId, found) {
 /**
  * Port di handleDetectionNeuron + findTargetAroundPosition del runner:
  * scansiona le tile del quadrato (range x range) intorno all'elemento via
- * map container ('get_tile_info', + 'get_birth_region_details' per i target
+ * map container ('get_tile_info', + 'get_map_detail_details' per i target
  * chimici). I match vanno ordinati per distanza Manhattan poi i,j ->
  * "(i,j)" su actualNeuron.detection_result; null se nessun match.
  */
@@ -663,7 +663,7 @@ async function executeDetectionNeuron(actualNeuron, context, elementPosition) {
             tiles.push({ i, j });
             queries.push({ command: 'get_tile_info', params: { tile_i: i, tile_j: j } });
             if (isChemicalTarget) {
-                queries.push({ command: 'get_birth_region_details', params: { tile_i: i, tile_j: j } });
+                queries.push({ command: 'get_map_detail_details', params: { tile_i: i, tile_j: j } });
             }
         }
     }
