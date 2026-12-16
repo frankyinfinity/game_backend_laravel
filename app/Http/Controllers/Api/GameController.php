@@ -318,21 +318,20 @@ class GameController extends Controller
         //Seconda riga: prima locazione e assembler, poi nome specie
         $y += $heightInput + ($heightInput);
         $inputBoxY = $y + 25;
-        $buttonY = $inputBoxY - 12;
 
         //SelectLocationDraw (selezione star/planet/region/tile) per primo
         $selectLocation = new SelectLocationDraw('select_location', $playerId);
-        $selectLocation->setOrigin($oldX, $buttonY);
+        $selectLocation->setOrigin($oldX, $inputBoxY);
         $selectLocation->setSize(160, 40);
         $selectLocation->setModalSize(1240, 710);
         $selectLocation->setScreenSize(1280, 720);
-        $selectLocation->setModalOrigin($oldX, $buttonY);
+        $selectLocation->setModalOrigin($oldX, $inputBoxY - 60);
         $selectLocation->build();
 
         //EntityAssemblerDraw accanto alla locazione (stessa distanza originale: +160+12+110+30)
         $assemblerButtonX = $oldX + 160 + 12 + 110 + 30;
         $assembler = new EntityAssemblerDraw('register_assembler_button');
-        $assembler->setOrigin($assemblerButtonX - 20, $buttonY - 20);
+        $assembler->setOrigin($assemblerButtonX - 20, $inputBoxY - 20);
         $assembler->setBorderRadius(8);
         $assembler->build();
 
