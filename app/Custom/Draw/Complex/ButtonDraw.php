@@ -32,11 +32,17 @@ class ButtonDraw {
     private string $textFontFamily;
     private int $textFontSize;
     private $onClickFunction;
+    private $borderRadius = 0;
 
     public function setSize($width, $height): void
     {
         $this->width = $width;
         $this->height = $height;
+    }
+
+    public function setBorderRadius($radius): void
+    {
+        $this->borderRadius = $radius;
     }
 
     public function setOrigin($x, $y): void
@@ -98,6 +104,7 @@ class ButtonDraw {
         $rect->setSize($width, $height);
         $rect->setOrigin($x, $y);
         $rect->setColor($colorButton);
+        $rect->setBorderRadius($this->borderRadius);
         $rect->setRenderable($this->renderable);
 
         if($this->onClickFunction !== null) {

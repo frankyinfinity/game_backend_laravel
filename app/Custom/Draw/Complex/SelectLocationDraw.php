@@ -26,6 +26,7 @@ class SelectLocationDraw
     private int $buttonColor = 0x3b82f6;
     private int $textColor = 0xffffff;
     private int $textFontSize = 16;
+    private int $buttonBorderRadius = 0;
 
     // Modal
     private int $screenWidth = 1280;
@@ -109,6 +110,11 @@ class SelectLocationDraw
         $this->buttonColor = $color;
     }
 
+    public function setButtonBorderRadius(int $radius): void
+    {
+        $this->buttonBorderRadius = $radius;
+    }
+
     public function getDrawItems(): array
     {
         return $this->drawItems;
@@ -141,6 +147,7 @@ class SelectLocationDraw
         $button->setColorString($this->textColor);
         $button->setTextFontSize($this->textFontSize);
         $button->setTextFontFamily(Helper::DEFAULT_FONT_FAMILY);
+        $button->setBorderRadius($this->buttonBorderRadius);
 
         $jsOpenModal = file_get_contents(resource_path('js/function/modal/click_open_location_modal.blade.php'));
         $jsOpenModal = str_replace('__MODAL_UID__', $this->getModalUid(), $jsOpenModal);

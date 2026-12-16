@@ -408,7 +408,14 @@ class PlayerCreatedJob implements ShouldQueue
         $tiles = MapDetailTile::where('map_detail_id', $detail->id)->get()
             ->keyBy(function ($t) { return $t->tile_i . ':' . $t->tile_j; });
 
-        $diffusionsByFamily = FamilyTileDiffusion::with(['chimicalElement', 'complexChimicalElement'])->get()->groupBy('family_tile_id');
+        // Usa le diffusioni per-map-detail (MapDetailDiffusionDetail), copiate da
+        // FamilyTileDiffusion in populateMapDetailLimitsAndDiffusions: come nel
+        // vecchio sistema birth_region, dove le diffusioni erano per-regione.
+        $diffusionsByFamily = MapDetailDiffusion::query()
+            ->where('map_detail_id', $detail->id)
+            ->with('mapDetailDiffusionDetails')
+            ->get()
+            ->keyBy('family_tile_id');
 
         $elementRows = [];
         foreach ($familyTileByCell as $cellKey => $familyTileId) {
@@ -419,27 +426,24 @@ class PlayerCreatedJob implements ShouldQueue
             if (!$tile) {
                 continue;
             }
-            $diffusions = $diffusionsByFamily->get($familyTileId, collect());
-            foreach ($diffusions as $diffusion) {
-                $quantity = rand((int) $diffusion->from, (int) $diffusion->to);
+            $diffusion = $diffusionsByFamily->get($familyTileId);
+            if (!$diffusion) {
+                continue;
+            }
+            foreach ($diffusion->mapDetailDiffusionDetails as $diffDetail) {
+                $quantity = rand((int) $diffDetail->from, (int) $diffDetail->to);
                 if ($quantity === 0) {
                     continue;
                 }
-                $jsonElement = null;
-                if ($diffusion->chimical_element_id) {
-                    $el = $diffusion->chimicalElement;
-                    $jsonElement = $el ? ['id' => $el->id, 'name' => $el->name, 'symbol' => $el->symbol] : null;
-                } elseif ($diffusion->complex_chimical_element_id) {
-                    $el = $diffusion->complexChimicalElement;
-                    $jsonElement = $el ? ['id' => $el->id, 'name' => $el->name, 'symbol' => $el->symbol] : null;
-                }
-                if (!$jsonElement) {
+                $jsonChimical = $diffDetail->json_chimical_element;
+                $jsonComplex = $diffDetail->json_complex_chimical_element;
+                if (!$jsonChimical && !$jsonComplex) {
                     continue;
                 }
                 $elementRows[] = [
                     'map_detail_tile_id' => $tile->id,
-                    'json_chimical_element_id' => $diffusion->chimical_element_id ? json_encode($jsonElement) : null,
-                    'json_complex_chimical_element_id' => $diffusion->complex_chimical_element_id ? json_encode($jsonElement) : null,
+                    'json_chimical_element_id' => $jsonChimical ? json_encode($jsonChimical) : null,
+                    'json_complex_chimical_element_id' => $jsonComplex ? json_encode($jsonComplex) : null,
                     'quantity' => $quantity,
                     'created_at' => $now,
                     'updated_at' => $now,

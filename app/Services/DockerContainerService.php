@@ -677,7 +677,7 @@ class DockerContainerService
     }
 
     /**
-     * Recupera la ws_port reale del container MAP per il birth_region del player.
+     * Recupera la ws_port reale del container MAP per la map_detail del player.
      * Con --network host la porta del map è dinamica (9000+), non 8080.
      */
     private function resolveMapWsPort(int $playerId): ?int

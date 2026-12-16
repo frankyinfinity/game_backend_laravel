@@ -115,8 +115,8 @@ class ConsumeChimicalElementJob implements ShouldQueue
                     $reply = $this->queryTileDetails($socket, (int) $entity->tile_i, (int) $entity->tile_j);
                     
                     $tileElements = [];
-                    if (isset($reply['detail']['birth_region_detail_data']) && is_array($reply['detail']['birth_region_detail_data'])) {
-                        foreach ($reply['detail']['birth_region_detail_data'] as $data) {
+                    if (isset($reply['detail']['map_detail_tile_data']) && is_array($reply['detail']['map_detail_tile_data'])) {
+                        foreach ($reply['detail']['map_detail_tile_data'] as $data) {
                             $chimicalEl = null;
                             $complexEl = null;
                             
@@ -280,8 +280,8 @@ class ConsumeChimicalElementJob implements ShouldQueue
                     $reply = $this->queryTileDetails($socket, (int) $elementPosition->tile_i, (int) $elementPosition->tile_j);
                     
                     $tileElements = [];
-                    if (isset($reply['detail']['birth_region_detail_data']) && is_array($reply['detail']['birth_region_detail_data'])) {
-                        foreach ($reply['detail']['birth_region_detail_data'] as $data) {
+                    if (isset($reply['detail']['map_detail_tile_data']) && is_array($reply['detail']['map_detail_tile_data'])) {
+                        foreach ($reply['detail']['map_detail_tile_data'] as $data) {
                             $chimicalEl = null;
                             $complexEl = null;
                             

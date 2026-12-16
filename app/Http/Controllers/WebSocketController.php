@@ -26,7 +26,7 @@ class WebSocketController extends Controller
             ->addColumn('user_name', function (Player $player) {
                 return $player->user?->name ?? '-';
             })
-            ->addColumn('birth_region_name', function (Player $player) {
+            ->addColumn('map_detail_name', function (Player $player) {
                 return $player->mapDetail?->json_region['name'] ?? (string) ($player->map_detail_id ?? '-');
             })
             ->toJson();

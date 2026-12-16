@@ -6,11 +6,15 @@ window.__locationConfirmCancel = function () {
     var rectObj = objects['select_location_button_rect'] || {};
     if (btnRect) {
         var w = rectObj.width || btnRect.width || 160;
-        var h = rectObj.height || btnRect.height || 40;
+        var h = rectObj.height || btnRect.height || 50;
         try {
             btnRect.clear();
             btnRect.beginFill(0x3b82f6, 1);
-            btnRect.drawRect(0, 0, w, h);
+            if (typeof btnRect.drawRoundedRect === 'function') {
+                btnRect.drawRoundedRect(0, 0, w, h, 8);
+            } else {
+                btnRect.drawRect(0, 0, w, h);
+            }
             btnRect.endFill();
         } catch (e) {}
         btnRect.eventMode = 'static';

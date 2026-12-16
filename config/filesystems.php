@@ -30,14 +30,6 @@ return [
             'root' => storage_path('app/uploads/regions'),
         ],
 
-        'birth_regions' => [
-            'driver' => 'local',
-            'root' => storage_path('app/uploads/birth_regions'),
-            'url' => env('STATIC_URL', env('APP_URL')).'/storage/birth_regions',
-            'visibility' => 'public',
-            'throw' => false,
-        ],
-
         'map_tile' => [
             'driver' => 'local',
             'root' => storage_path('app/public/map_tiles'),
@@ -219,7 +211,6 @@ return [
 
     'links' => [
         public_path('storage') => storage_path('app/public'),
-        public_path('storage/birth_regions') => storage_path('app/uploads/birth_regions'),
     ],
 
 ];

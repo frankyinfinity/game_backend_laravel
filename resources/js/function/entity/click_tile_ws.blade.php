@@ -136,7 +136,7 @@
                     var handler = function (event) {
                         try {
                             var mapDetails = JSON.parse(event.data);
-                            var detailData = (mapDetails.detail && mapDetails.detail.birth_region_detail_data) ? mapDetails.detail.birth_region_detail_data : [];
+                            var detailData = (mapDetails.detail && mapDetails.detail.map_detail_tile_data) ? mapDetails.detail.map_detail_tile_data : [];
                             var lines = [];
 
                             detailData.forEach(function (item) {
@@ -245,7 +245,7 @@
                         console.log('Map tile details [' + i + ',' + j + ']:', mapDetails);
 
                         var lines = [];
-                        var detailData = (mapDetails.detail && mapDetails.detail.birth_region_detail_data) ? mapDetails.detail.birth_region_detail_data : [];
+                        var detailData = (mapDetails.detail && mapDetails.detail.map_detail_tile_data) ? mapDetails.detail.map_detail_tile_data : [];
 
                         detailData.forEach(function (item) {
                             var qty = item.quantity || 0;

@@ -35,8 +35,8 @@ Route::group(['prefix' => 'auth'], function () {
   Route::post('/game/entity/update_position', [App\Http\Controllers\Api\GameController::class, 'updateEntityPosition'])->name('game.entity.update_position');
   Route::post('/game/entity/attack_element', [App\Http\Controllers\Api\GameController::class, 'attackElement'])->name('game.entity.attack_element');
   Route::post('/game/entity/division', [App\Http\Controllers\Api\GameController::class, 'division'])->name('game.entity.division');
-  Route::post('/game/get_tiles_by_map_detail', [App\Http\Controllers\Api\GameController::class, 'getTilesByBirthRegion'])->name('game.get_tiles_by_map_detail');
-  Route::post('/game/get_map_detail_details', [App\Http\Controllers\Api\GameController::class, 'getBirthRegionDetails'])->name('game.get_map_detail_details');
+  Route::post('/game/get_tiles_by_map_detail', [App\Http\Controllers\Api\GameController::class, 'getTilesByMapDetail'])->name('game.get_tiles_by_map_detail');
+  Route::post('/game/get_map_detail_details', [App\Http\Controllers\Api\GameController::class, 'getMapDetailDetails'])->name('game.get_map_detail_details');
   Route::post('/game/get_tile_walkable', [App\Http\Controllers\Api\GameController::class, 'getTileWalkable'])->name('game.get_tile_walkable');
   Route::post('/game/get_tile_coordinates', [App\Http\Controllers\Api\GameController::class, 'getTileCoordinates'])->name('game.get_tile_coordinates');
   Route::post('/game/calculate_chimical_element', [App\Http\Controllers\Api\GameController::class, 'calculateChimicalElement'])->name('game.calculate_chimical_element');

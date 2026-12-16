@@ -322,14 +322,15 @@ class GameController extends Controller
         //SelectLocationDraw (selezione star/planet/region/tile) per primo
         $selectLocation = new SelectLocationDraw('select_location', $playerId);
         $selectLocation->setOrigin($oldX, $inputBoxY);
-        $selectLocation->setSize(160, 40);
+        $selectLocation->setSize(160, 50);
+        $selectLocation->setButtonBorderRadius(8);
         $selectLocation->setModalSize(1240, 710);
         $selectLocation->setScreenSize(1280, 720);
         $selectLocation->setModalOrigin($oldX, $inputBoxY - 60);
         $selectLocation->build();
 
-        //EntityAssemblerDraw accanto alla locazione (stessa distanza originale: +160+12+110+30)
-        $assemblerButtonX = $oldX + 160 + 12 + 110 + 30;
+        //EntityAssemblerDraw sotto il secondo input (Email, x = oldX + width + gap)
+        $assemblerButtonX = $oldX + $widthInput + ($widthInput / 10);
         $assembler = new EntityAssemblerDraw('register_assembler_button');
         $assembler->setOrigin($assemblerButtonX - 20, $inputBoxY - 20);
         $assembler->setBorderRadius(8);
@@ -1299,7 +1300,7 @@ class GameController extends Controller
 
     }
 
-    public function getTilesByBirthRegion(Request $request): \Illuminate\Http\JsonResponse
+    public function getTilesByMapDetail(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
         $mapDetailId = (int) $request->input('map_detail_id');
@@ -1522,7 +1523,7 @@ class GameController extends Controller
         ]);
     }
 
-    public function getBirthRegionDetails(Request $request): \Illuminate\Http\JsonResponse
+    public function getMapDetailDetails(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
         $mapDetailId = (int) $request->input('map_detail_id');
@@ -1540,8 +1541,8 @@ class GameController extends Controller
             ->map(function ($tile) {
                 $data = $tile->toArray();
                 // Forma compatibile con il consumer (ConsumeChimicalElementJob):
-                // birth_region_detail_data con json_chimical_element / json_complex_chimical_element / quantity
-                $data['birth_region_detail_data'] = $tile->mapDetailTileElements->map(function ($el) {
+                // map_detail_tile_data con json_chimical_element / json_complex_chimical_element / quantity
+                $data['map_detail_tile_data'] = $tile->mapDetailTileElements->map(function ($el) {
                     return [
                         'id' => $el->id,
                         'json_chimical_element' => $el->json_chimical_element_id,
@@ -3618,9 +3619,9 @@ class GameController extends Controller
     }
 
     /**
-     * Get tiles for a player's birth region.
+     * Get tiles for a player's map detail.
      */
-    public function getBirthRegionTiles(Request $request): \Illuminate\Http\JsonResponse
+    public function getMapDetailTiles(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
         $validated = $request->validate([

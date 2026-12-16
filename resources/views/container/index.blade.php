@@ -62,7 +62,7 @@
                     },
                     {data:"id", name:"id"},
                     {data:"user_name", name:"user_name"},
-                    {data:"birth_region_name", name:"birth_region_name"},
+                    {data:"map_detail_name", name:"map_detail_name"},
                     {data:"id", name:"id"},
                 ],
                 sDom: '<"dataTables_top"lfBr>t<"dataTables_bottom"ip><"clear">',

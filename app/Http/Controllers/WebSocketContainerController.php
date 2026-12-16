@@ -246,7 +246,7 @@ class WebSocketContainerController extends Controller
                 return [
                     'id' => $player->id,
                     'name' => $player->user?->name ?? 'Player #' . $player->id,
-                    'birth_region_name' => $player->mapDetail?->json_region['name'] ?? '-',
+                    'map_detail_name' => $player->mapDetail?->json_region['name'] ?? '-',
                 ];
             });
 

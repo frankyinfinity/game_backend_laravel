@@ -75,7 +75,7 @@ class Helper
 
     /**
      * Tiles di un MapDetail: ogni cella della griglia con il suo json_tile.
-     * Equivalente MapDetail di getBirthRegionTiles (i tile sono gia' popolati
+     * Equivalente MapDetail di getMapDetailTiles (i tile sono gia' popolati
      * per ogni cella in map_detail_tile).
      */
     public static function getMapDetailTiles(MapDetail $mapDetail): \Illuminate\Support\Collection

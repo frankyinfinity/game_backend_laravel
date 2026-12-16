@@ -59,7 +59,7 @@ Route::group(['middleware' => ['auth']], function () {
     Route::get('/containers/{player}/volume-snapshot', [App\Http\Controllers\ContainerController::class, 'volumeSnapshot'])->name('containers.volume-snapshot')->whereNumber('player');
     Route::get('/containers/{player}/volume-file', [App\Http\Controllers\ContainerController::class, 'volumeFile'])->name('containers.volume-file')->whereNumber('player');
     Route::post('/containers/{player}/list/table', [App\Http\Controllers\ContainerController::class, 'listDataTable'])->name('containers.datatable')->whereNumber('player');
-    Route::get('/game/birth-region/tiles', [App\Http\Controllers\Api\GameController::class, 'getBirthRegionTiles'])->name('game.birth-region.tiles');
+    Route::get('/game/map-detail/tiles', [App\Http\Controllers\Api\GameController::class, 'getMapDetailTiles'])->name('game.map-detail.tiles');
     Route::post('/game/element-has-position/create', [App\Http\Controllers\Api\GameController::class, 'createElementHasPosition'])->name('game.element-has-position.create');
     Route::post('/containers/{container}/start', [App\Http\Controllers\ContainerController::class, 'start'])->name('containers.start')->whereNumber('container');
     Route::post('/containers/{container}/stop', [App\Http\Controllers\ContainerController::class, 'stop'])->name('containers.stop')->whereNumber('container');

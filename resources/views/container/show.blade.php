@@ -2630,9 +2630,9 @@
             });
 
             $('#addElementModal').on('shown.bs.modal', function () {
-                // Carica i tile della mapDetail (endpoint game.birth-region.tiles, basato su MapDetail)
+                // Carica i tile della mapDetail (endpoint game.map-detail.tiles, basato su MapDetail)
                 $.ajax({
-                    url: '{{ route('game.birth-region.tiles') }}',
+                    url: '{{ route('game.map-detail.tiles') }}',
                     type: 'GET',
                     data: { player_id: PLAYER_ID },
                     success: function (response) {
