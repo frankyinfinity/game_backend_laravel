@@ -251,6 +251,7 @@
             defaultTileId: {{ $region->climate->defaultTile->id }},
             defaultTileColor: "{{ $region->climate->defaultTile->color }}",
             originalImage: "{{ $region->original_image }}",
+            modifiedImage: "{{ $region->modified_image }}",
             tileSize: {{ \App\Helper\Helper::TILE_SIZE }},
             map: {!! json_encode($map) !!},
             tiles: {!! json_encode($tiles->map(function ($tile) {
@@ -346,8 +347,10 @@
         const mapBackgroundLayer = new PIXI.Container();
         mapApp.stage.addChild(mapBackgroundLayer);
 
-        if (regionConfig.originalImage) {
-            const bgSprite = PIXI.Sprite.from('/storage/map_tiles/' + regionConfig.id + '/' + regionConfig.originalImage);
+        const bgIsModified = !!regionConfig.modifiedImage;
+        const bgImage = regionConfig.modifiedImage || regionConfig.originalImage;
+        if (bgImage) {
+            const bgSprite = PIXI.Sprite.from('/storage/map_tiles/' + regionConfig.id + '/' + bgImage);
             bgSprite.width = regionConfig.width * regionConfig.tileSize;
             bgSprite.height = regionConfig.height * regionConfig.tileSize;
             mapBackgroundLayer.addChild(bgSprite);
@@ -475,7 +478,11 @@
             graphic.y = i * regionConfig.tileSize;
             graphic.hitArea = new PIXI.Rectangle(0, 0, regionConfig.tileSize, regionConfig.tileSize);
 
-            if (pendingChanges[key] || String(state.id) !== String(regionConfig.defaultTileId)) {
+            // Se lo sfondo e' la modified_image (tile gia' "cotti"), disegna solo i tile
+            // che differiscono dallo stato iniziale; altrimenti disegna i non-default.
+            const initial = initialTileStates[key];
+            const refId = (bgIsModified && initial) ? initial.id : String(regionConfig.defaultTileId);
+            if (pendingChanges[key] || String(state.id) !== String(refId)) {
                  const sprite = PIXI.Sprite.from('/storage/tiles/' + state.id + '.png');
                  sprite.width = regionConfig.tileSize;
                  sprite.height = regionConfig.tileSize;
@@ -484,6 +491,7 @@
 
             if (state.generatorId && state.generatorSymbol) {
                 const symBg = new PIXI.Graphics();
+                symBg.name = 'genSymbol';
                 symBg.lineStyle(2, 0x000000, 1);
                 symBg.drawRect(1, 1, regionConfig.tileSize - 2, regionConfig.tileSize - 2);
                 graphic.addChild(symBg);
@@ -495,6 +503,7 @@
                     fill: 0x000000,
                     align: 'center'
                 });
+                symbolText.name = 'genSymbol';
                 symbolText.anchor.set(0.5);
                 symbolText.x = regionConfig.tileSize / 2;
                 symbolText.y = regionConfig.tileSize / 2;
@@ -732,19 +741,32 @@
             $('#html-generators-container').html(gensHtml);
         }
 
-        // Cattura il canvas (senza griglia/preview) e lo salva come modified_image della regione
+        // Cattura il canvas (senza griglia/preview/generatori) e lo salva come modified_image della regione
+        function setGeneratorSymbolsVisible(visible) {
+            Object.keys(tileGraphics).forEach(function (key) {
+                var g = tileGraphics[key];
+                if (!g) return;
+                g.children.forEach(function (child) {
+                    if (child.name === 'genSymbol') child.visible = visible;
+                });
+            });
+        }
+
         function exportMapImage() {
             try {
                 mapGridLayer.visible = false;
                 mapPreviewLayer.visible = false;
+                setGeneratorSymbolsVisible(false);
                 mapApp.renderer.render(mapApp.stage);
                 var dataUrl = mapApp.view.toDataURL('image/png');
+                setGeneratorSymbolsVisible(true);
                 mapGridLayer.visible = true;
                 mapPreviewLayer.visible = true;
                 mapApp.renderer.render(mapApp.stage);
                 $.post(regionConfig.saveMapImageUrl, { region_id: regionConfig.id, image: dataUrl });
             } catch (e) {
                 console.error('exportMapImage:', e);
+                setGeneratorSymbolsVisible(true);
                 mapGridLayer.visible = true;
                 mapPreviewLayer.visible = true;
             }

@@ -8,6 +8,8 @@ use App\Models\Climate;
 use App\Models\Region;
 use Illuminate\Http\Request;
 use App\Models\Planet;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 class PlanetController extends Controller
 {
@@ -70,6 +72,9 @@ class PlanetController extends Controller
         $regionsByPos = $regions->keyBy(function ($r) {
             return $r->pos_x . '_' . $r->pos_y;
         });
+        foreach ($regionsByPos as $r) {
+            $r->generator_symbols = $this->regionGeneratorSymbols($r);
+        }
         return view("planet.show", compact("planet", "star", "climates", "regionsByPos"));
     }
 
@@ -79,8 +84,45 @@ class PlanetController extends Controller
     public function regionsGrid(string $id)
     {
         $planet = Planet::query()->findOrFail($id);
-        $regions = $planet->regions()->get(['id', 'name', 'pos_x', 'pos_y', 'state', 'original_image', 'modified_image', 'updated_at']);
+        $regions = $planet->regions()->get(['id', 'name', 'pos_x', 'pos_y', 'state', 'original_image', 'modified_image', 'updated_at', 'filename']);
+        $regions->each(function ($r) {
+            $r->generator_symbols = $this->regionGeneratorSymbols($r);
+        });
         return response()->json(['regions' => $regions]);
+    }
+
+    /**
+     * Estrae i simboli chimici distinti dei generatori presenti nella mappa della regione.
+     * Cache per regione (invalidata da updated_at).
+     */
+    private function regionGeneratorSymbols(Region $region): array
+    {
+        if (!$region->filename) {
+            return [];
+        }
+        $ts = $region->updated_at ? $region->updated_at->timestamp : 0;
+        $cacheKey = 'region_gens:' . $region->id . ':' . $ts;
+        return Cache::remember($cacheKey, 3600, function () use ($region) {
+            try {
+                $raw = Storage::disk('regions')->get($region->id . '/' . $region->filename);
+                $map = json_decode($raw, true);
+                if (!is_array($map)) {
+                    return [];
+                }
+                $symbols = [];
+                foreach ($map as $item) {
+                    if (is_array($item) && isset($item['generator']['symbol'])) {
+                        $sym = trim((string) $item['generator']['symbol']);
+                        if ($sym !== '') {
+                            $symbols[$sym] = true;
+                        }
+                    }
+                }
+                return array_keys($symbols);
+            } catch (\Throwable $e) {
+                return [];
+            }
+        });
     }
 
     /**

@@ -136,6 +136,8 @@ Route::group(['middleware' => ['auth']], function () {
     Route::post('/regions/action/store', [App\Http\Controllers\RegionController::class, 'store'])->name(name: 'regions.store');
     Route::post('/regions/action/store-all', [App\Http\Controllers\RegionController::class, 'storeAll'])->name(name: 'regions.store-all');
     Route::post('/regions/action/complete-all', [App\Http\Controllers\RegionController::class, 'completeAll'])->name(name: 'regions.complete-all');
+    Route::get('/regions/action/world-preview/{planet_id}', [App\Http\Controllers\RegionController::class, 'worldPreview'])->name(name: 'regions.world-preview');
+    Route::post('/regions/action/world-generate/{planet_id}', [App\Http\Controllers\RegionController::class, 'worldGenerate'])->name(name: 'regions.world-generate');
     Route::put('/regions/action/update/{id}', [App\Http\Controllers\RegionController::class, 'update'])->name(name: 'regions.update');
     Route::post('/regions/action/generate-images/{id}', [App\Http\Controllers\RegionController::class, 'generateImages'])->name(name: 'regions.generate-images');
     Route::post('/regions/action/complete-region/{id}', [App\Http\Controllers\RegionController::class, 'completeRegion'])->name(name: 'regions.complete-region');

@@ -19,6 +19,7 @@ class Planet extends Model
         'planet_region_height' => 'integer',
         'planet_climate_id'    => 'integer',
         'state'                => 'integer',
+        'generation_data'      => 'array',
     ];
 
     public function regions(){

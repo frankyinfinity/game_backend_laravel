@@ -11,6 +11,9 @@ use App\Models\Tile;
 use App\Models\GeneratorChimicalElement;
 use Illuminate\Support\Facades\Storage;
 use App\Jobs\GenerateRegionImagesJob;
+use App\Services\WorldGenerator;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class RegionController extends Controller
 {
@@ -554,6 +557,143 @@ class RegionController extends Controller
         $region->save();
 
         return redirect()->back()->with('success', 'Regione completata con successo.');
+    }
+
+    /**
+     * Dimensioni del mondo generate per un pianeta.
+     * La griglia e' planet_region_width x planet_region_height regioni;
+     * ogni regione e' planet_region_width x planet_region_height tile (come storeAll).
+     */
+    private function worldDims(Planet $planet): array
+    {
+        $regionGridW = max(1, (int) $planet->planet_region_width);
+        $regionGridH = max(1, (int) $planet->planet_region_height);
+        $regionTileW = $regionGridW;
+        $regionTileH = $regionGridH;
+        return [
+            'region_grid_w' => $regionGridW,
+            'region_grid_h' => $regionGridH,
+            'region_tile_w' => $regionTileW,
+            'region_tile_h' => $regionTileH,
+            'world_w' => $regionGridW * $regionTileW,
+            'world_h' => $regionGridH * $regionTileH,
+        ];
+    }
+
+    /**
+     * Genera l'anteprima del mondo random (Perlin) e la memorizza in cache.
+     * Ritorna una griglia grayscale ridotta per il canvas della modal.
+     */
+    public function worldPreview(Request $request, $planetId)
+    {
+        $planet = Planet::query()->findOrFail($planetId);
+        $dims = $this->worldDims($planet);
+
+        if ($dims['world_w'] * $dims['world_h'] > 400000) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Mondo troppo grande (' . $dims['world_w'] . 'x' . $dims['world_h'] . ' tile). Riduci le dimensioni del pianeta.',
+            ], 422);
+        }
+
+        $seed = random_int(1, PHP_INT_MAX);
+
+        // Parametri di generazione (con default)
+        $defaultScale = max(4.0, min($dims['world_w'], $dims['world_h']) / 6.0);
+        $params = [
+            'algorithm' => (string) $request->input('algorithm', 'perlin'),
+            'scale' => (float) $request->input('scale', $defaultScale),
+            'octaves' => max(1, min(8, (int) $request->input('octaves', 5))),
+            'warp_strength' => max(0.0, min(15.0, (float) $request->input('warp_strength', 6.0))),
+            'sea_level' => max(0.0, min(0.9, (float) $request->input('sea_level', 0.0))),
+            'island_falloff' => max(0.0, min(1.0, (float) $request->input('island_falloff', 0.0))),
+        ];
+        if (!in_array($params['algorithm'], ['perlin', 'ridged'], true)) {
+            $params['algorithm'] = 'perlin';
+        }
+
+        $gen = new WorldGenerator($seed);
+        $elev = $gen->generateMap($dims['world_w'], $dims['world_h'], $params);
+
+        // Preview: 1px per tile (il mondo e' gia' cappato a 400k tile), max 1024 per lato
+        $previewMax = 1024;
+        $previewW = min($dims['world_w'], $previewMax);
+        $previewH = min($dims['world_h'], $previewMax);
+        $grayscale = [];
+        for ($py = 0; $py < $previewH; $py++) {
+            $row = [];
+            for ($px = 0; $px < $previewW; $px++) {
+                // media dei tile coperti da questa cella preview
+                $x0 = (int) floor($px * $dims['world_w'] / $previewW);
+                $x1 = max($x0 + 1, (int) floor(($px + 1) * $dims['world_w'] / $previewW));
+                $y0 = (int) floor($py * $dims['world_h'] / $previewH);
+                $y1 = max($y0 + 1, (int) floor(($py + 1) * $dims['world_h'] / $previewH));
+                $sum = 0.0;
+                $count = 0;
+                for ($y = $y0; $y < min($y1, $dims['world_h']); $y++) {
+                    for ($x = $x0; $x < min($x1, $dims['world_w']); $x++) {
+                        $sum += $elev[$y][$x];
+                        $count++;
+                    }
+                }
+                $avg = $count > 0 ? $sum / $count : 0.0;
+                $row[] = (int) round($avg * 255);
+            }
+            $grayscale[] = $row;
+        }
+
+        $token = Str::random(40);
+        Cache::put('world_gen:' . $token, [
+            'planet_id' => $planet->id,
+            'seed' => $seed,
+            'params' => $params,
+            'dims' => $dims,
+        ], now()->addMinutes(30));
+
+        $tiles = Tile::query()->orderBy('name')->get(['id', 'name', 'color', 'family_tile_id']);
+
+        return response()->json([
+            'success' => true,
+            'token' => $token,
+            'world_w' => $dims['world_w'],
+            'world_h' => $dims['world_h'],
+            'region_grid_w' => $dims['region_grid_w'],
+            'region_grid_h' => $dims['region_grid_h'],
+            'region_tile_w' => $dims['region_tile_w'],
+            'region_tile_h' => $dims['region_tile_h'],
+            'preview_w' => $previewW,
+            'preview_h' => $previewH,
+            'grayscale' => $grayscale,
+            'tiles' => $tiles,
+        ]);
+    }
+
+    /**
+     * Conferma e avvia la generazione del mondo in background (job).
+     * La griglia si popola progressivamente come "crea tutte le regioni".
+     */
+    public function worldGenerate(Request $request, $planetId)
+    {
+        $planet = Planet::query()->findOrFail($planetId);
+        $token = (string) $request->input('token', '');
+        $cached = $token !== '' ? Cache::get('world_gen:' . $token) : null;
+        if (!$cached || (int) $cached['planet_id'] !== (int) $planet->id) {
+            return response()->json(['success' => false, 'message' => 'Anteprima scaduta o non valida. Rigenera il mondo.'], 422);
+        }
+
+        $bands = $request->input('bands', []);
+        if (!is_array($bands) || empty($bands)) {
+            return response()->json(['success' => false, 'message' => 'Mappa fasce->tile non valida.'], 422);
+        }
+
+        $climateId = $request->input('climate_id') ? (int) $request->input('climate_id') : null;
+
+        \App\Jobs\GenerateWorldJob::dispatch($planet->id, $token, $bands, $climateId);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Generazione mondo avviata in background.',
+        ]);
     }
 
 }
