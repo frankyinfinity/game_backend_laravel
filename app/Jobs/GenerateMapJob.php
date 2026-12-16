@@ -89,6 +89,37 @@ class GenerateMapJob implements ShouldQueue
             ->get()
             ->keyBy(fn (MapDetailTile $detail) => $detail->tile_i . ':' . $detail->tile_j);
 
+        // Popola json_coordinates (una sola volta) per i tile che non ce l'hanno:
+        // coordinate pixel del tile (top_left / top_right / bottom_left / bottom_right / center)
+        $coordTileSize = Helper::TILE_SIZE;
+        $coordUpdates = [];
+        foreach ($detailsByCoord as $detail) {
+            if (!empty($detail->json_coordinates)) {
+                continue;
+            }
+            $ti = (int) $detail->tile_i;
+            $tj = (int) $detail->tile_j;
+            $x = Helper::MAP_START_X + $tj * $coordTileSize;
+            $y = Helper::MAP_START_Y + $ti * $coordTileSize;
+            $coordUpdates[$detail->id] = [
+                'center'       => ['x' => $x + $coordTileSize / 2, 'y' => $y + $coordTileSize / 2],
+                'top_left'     => ['x' => $x, 'y' => $y],
+                'top_right'    => ['x' => $x + $coordTileSize, 'y' => $y],
+                'bottom_left'  => ['x' => $x, 'y' => $y + $coordTileSize],
+                'bottom_right' => ['x' => $x + $coordTileSize, 'y' => $y + $coordTileSize],
+            ];
+        }
+        if (!empty($coordUpdates)) {
+            foreach ($coordUpdates as $detailId => $coords) {
+                MapDetailTile::query()->where('id', $detailId)->update(['json_coordinates' => json_encode($coords)]);
+            }
+            // Ricarica per usare le coordinate appena salvate nel disegno sotto
+            $detailsByCoord = MapDetailTile::query()
+                ->where('map_detail_id', $mapDetail->id)
+                ->get()
+                ->keyBy(fn (MapDetailTile $detail) => $detail->tile_i . ':' . $detail->tile_j);
+        }
+
         $entities = Entity::query()
             ->where('map_detail_id', $mapDetail->id)
             ->where('state', Entity::STATE_LIFE)

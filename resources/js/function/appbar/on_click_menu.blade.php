@@ -79,10 +79,12 @@
         };
 
         const applyTimelineButtonVisibility = () => {
+            const sidebarOpen = !!(sidebarBackground && sidebarBackground.renderable);
             const evolutionEnabled = resolveEvolutionEnabled();
+            const visible = sidebarOpen && evolutionEnabled;
             [timelineButtonRectUid, timelineButtonTextUid].forEach((uid) => {
                 if (shapes[uid]) {
-                    shapes[uid].renderable = evolutionEnabled;
+                    shapes[uid].renderable = visible;
                 }
             });
         };
