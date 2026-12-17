@@ -67,6 +67,7 @@ function handleWebSocketCommand(data, ws) {
 
   if (command === 'get_tile_walkable') {
     const requestId = data.request_id ?? params?.request_id ?? null;
+    console.log(`[Map] WS get_tile_walkable request_id=${requestId} tileWalkable=${tileWalkable ? tileWalkable.length + 'x' + (tileWalkable[0] ? tileWalkable[0].length : 0) : 'null'}`);
     ws.send(JSON.stringify({
       success: true,
       request_id: requestId,
@@ -155,9 +156,11 @@ function handleWebSocketCommand(data, ws) {
 
 const wss = new WebSocket.Server({ port: wsPort, host: '0.0.0.0' });
 wss.on('listening', () => {
+  console.log(`[Map] WS listening on port ${wsPort}`);
 });
 
 wss.on('connection', (ws) => {
+  console.log(`[Map] WS connection from ${ws._socket.remoteAddress}:${ws._socket.remotePort}`);
   ws.send(JSON.stringify({
     success: true,
     message: 'Connected to map websocket',

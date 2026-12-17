@@ -1,6 +1,6 @@
 {
   "name": "entity-service",
-  "version": "1.3.8",
+  "version": "1.3.10",
   "description": "Entity Docker service with WebSocket",
   "main": "index.js",
   "dependencies": {
