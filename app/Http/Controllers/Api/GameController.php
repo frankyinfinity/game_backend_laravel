@@ -85,7 +85,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use App\Helper\Helper;
 use function GuzzleHttp\json_encode;
-use App\Jobs\GenerateMapJob;
+use App\Jobs\DrawHomeJob;
 use App\Jobs\StopElementHasPositionContainersJob;
 use App\Jobs\StopPlayerContainersJob;
 use App\Custom\Draw\Complex\EntityDraw;
@@ -488,7 +488,7 @@ class GameController extends Controller
     public function home(Request $request)
     {
         ini_set('memory_limit', '-1');
-        GenerateMapJob::dispatch($request->all());
+        DrawHomeJob::dispatch($request->all());
         return response()->json(['success' => true]);
     }
 

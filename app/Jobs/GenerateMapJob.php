@@ -4,8 +4,6 @@ namespace App\Jobs;
 
 use App\Custom\Draw\Complex\EntityDraw;
 use App\Custom\Draw\Complex\ButtonDraw;
-use App\Custom\Draw\Complex\AppbarDraw;
-use App\Custom\Draw\Complex\Appbar\HomeAppbarDraw;
 use App\Custom\Draw\Complex\TilePanelDraw;
 use App\Custom\Draw\Complex\ModalDraw;
 use App\Custom\Draw\Primitive\BasicDraw;
@@ -162,27 +160,7 @@ class GenerateMapJob implements ShouldQueue
 
         ObjectCache::buffer($player->actual_session_id);
 
-        // Draw Appbar
-        $appbar = new HomeAppbarDraw($player_id, $player->actual_session_id);
-        foreach ($appbar->getDrawItems() as $item) {
-            $objectDraw = new ObjectDraw($item, $player->actual_session_id);
-            $drawItems[] = $objectDraw->get();
-        }
-
-        // Draw Sidebar (separate from appbar)
-        $sidebar = $appbar->getSidebar();
-        if ($sidebar) {
-            \Log::info('Adding sidebar draw items to drawItems array');
-            $sidebarDrawItems = $sidebar->getDrawItems();
-            \Log::info('Sidebar draw items count: ' . count($sidebarDrawItems));
-            foreach ($sidebarDrawItems as $item) {
-                \Log::info('Processing sidebar item: ' . ($item['uid'] ?? 'no uid'));
-                $objectDraw = new ObjectDraw($item, $player->actual_session_id);
-                $drawItems[] = $objectDraw->get();
-            }
-        } else {
-            \Log::warning('Sidebar is null');
-        }
+        // Appbar e sidebar sono disegnati da DrawHomeJob (job separato).
 
         // Start score websocket polling for real-time score updates
         $scorePollScriptPath = resource_path('js/function/score/score_update_poll.blade.php');
