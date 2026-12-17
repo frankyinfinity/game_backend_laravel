@@ -1429,6 +1429,7 @@ class GameController extends Controller
     public function getTileWalkable(Request $request): \Illuminate\Http\JsonResponse
     {
         ini_set('memory_limit', '-1');
+        \Log::info('[getTileWalkable] richiesta ricevuta', ['map_detail_id' => $request->input('map_detail_id')]);
         $mapDetailId = (int) $request->input('map_detail_id');
         if ($mapDetailId <= 0) {
             return response()->json([

@@ -244,13 +244,14 @@ function performLogin() {
 
       if (resPost.statusCode === 302 || resPost.statusCode === 200 || resPost.statusCode === 204) {
         console.log('Login successful, running buildMap...');
+        // buildMap e bootstrap partono in parallelo: il bootstrap deve iniziare
+        // subito a fetchare walkable/coordinates, altrimenti le entity non
+        // riescono a muoversi finché buildMap non termina.
         buildMap({ backendUrl, sessionCookie, xsrfToken, playerId })
           .catch((error) => {
             console.error(`[Map] buildMap error: ${error.message}`);
-          })
-          .finally(() => {
-            bootstrapAndStartLoop();
           });
+        bootstrapAndStartLoop();
       } else {
         console.error(`Login failed with status: ${resPost.statusCode}`);
         resPost.on('data', d => console.error(d.toString()));
@@ -267,19 +268,17 @@ function performLogin() {
 }
 
 async function bootstrapAndStartLoop() {
+  console.log('[Map] bootstrapAndStartLoop: start');
+  // Avvia SUBITO i fetch walkable/coordinates (retry automatico): le entity
+  // ne hanno bisogno per muoversi, non devono aspettare get_tiles_by_map_detail.
+  fetchTileWalkableUntilAvailable();
+  fetchTileCoordinatesUntilAvailable();
+
   try {
     const initialTiles = await callGetTilesByBirthRegion();
     latestTilesByBirthRegion = initialTiles;
   } catch (error) {
   }
-
-  // Fetch walkable finché non è disponibile (retry automatico, si ferma quando
-  // arrivano i dati)
-  fetchTileWalkableUntilAvailable();
-
-  // Fetch coordinate finché non sono disponibili (retry automatico, si ferma
-  // quando arrivano i dati)
-  fetchTileCoordinatesUntilAvailable();
 
   setTimeout(() => {
     callGetBirthRegionDetails()
@@ -415,12 +414,15 @@ function fetchTileWalkableUntilAvailable() {
 
       if (walkable && walkable.length > 0) {
         tileWalkable = walkable;
+        console.log(`[Map] getTileWalkable: OK ${walkable.length}x${walkable[0].length}`);
         return;
       }
 
+      console.log('[Map] getTileWalkable: empty, retry');
       setTimeout(fetchTileWalkableUntilAvailable, DATA_RETRY_INTERVAL_MS);
     })
     .catch((error) => {
+      console.log(`[Map] getTileWalkable: error ${error.message}, retry`);
       setTimeout(fetchTileWalkableUntilAvailable, DATA_RETRY_INTERVAL_MS);
     });
 }
