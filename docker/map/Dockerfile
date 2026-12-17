@@ -5,7 +5,7 @@ FROM node:18
 WORKDIR /app
 
 # Copia i file nella directory di lavoro del container
-COPY index.js .
+COPY index.js build.js .
 
 # Copia package.json e installa le dipendenze
 COPY package*.json ./

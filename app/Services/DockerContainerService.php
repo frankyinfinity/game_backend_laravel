@@ -221,12 +221,24 @@ class DockerContainerService
 
         $wsPort = $this->nextWsPort();
         $name = 'map_' . $mapDetail->id;
+        // Reverb (Pusher) su loopback della VM, stesso pattern degli altri container
+        $reverbHost = env('REVERB_HOST') ?: 'localhost';
+        if ($reverbHost === 'localhost' || $reverbHost === '127.0.0.1') {
+            $reverbHost = '127.0.0.1';
+        }
         $env = [
             'BACKEND_URL=' . $this->backendUrl(),
             'API_USER_EMAIL=' . (env('API_USER_EMAIL') ?: 'api@email.it'),
             'API_USER_PASSWORD=' . (env('API_USER_PASSWORD') ?: 'api'),
             'MAP_DETAIL_ID=' . $mapDetail->id,
+            'PLAYER_ID=' . $playerId,
             'WS_PORT=' . $wsPort,
+            'REVERB_HOST=' . $reverbHost,
+            'REVERB_PORT=' . (env('REVERB_PORT') ?: '8081'),
+            'REVERB_SCHEME=' . (env('REVERB_SCHEME') ?: 'http'),
+            'REVERB_APP_ID=' . (env('REVERB_APP_ID') ?: 'game'),
+            'REVERB_APP_KEY=' . (env('REVERB_APP_KEY') ?: 'game-key'),
+            'REVERB_APP_SECRET=' . (env('REVERB_APP_SECRET') ?: 'game-secret'),
         ];
 
         $labels = $this->playerGroupingLabels($playerId, 'map');

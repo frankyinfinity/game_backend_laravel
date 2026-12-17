@@ -92,6 +92,7 @@ use App\Custom\Draw\Complex\EntityDraw;
 use App\Custom\Draw\Complex\SelectLocationDraw;
 use App\Custom\Draw\Complex\EntityAssemblerDraw;
 use App\Services\BrainScheduleService;
+use App\Services\MapDrawService;
 use App\Services\ObjectiveService;
 use App\Custom\Draw\Support\ScrollGroup;
 
@@ -490,6 +491,30 @@ class GameController extends Controller
         ini_set('memory_limit', '-1');
         DrawHomeJob::dispatch($request->all());
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Costruisce gli items di disegno della mappa per un player e li restituisce.
+     * NON crea DrawRequest: l'invio al frontend è a carico del chiamante (es. container map via Pusher).
+     */
+    public function buildMap(Request $request)
+    {
+        ini_set('memory_limit', '-1');
+
+        $player = Player::find($request->player_id);
+        if ($player === null) {
+            return response()->json(['success' => false, 'message' => 'Player non trovato'], 404);
+        }
+
+        $service = new MapDrawService();
+        $items = $service->build($player);
+
+        return response()->json([
+            'success' => true,
+            'player_id' => $player->id,
+            'session_id' => $player->actual_session_id,
+            'items' => $items,
+        ]);
     }
 
     public function getDrawItem(Request $request): \Illuminate\Http\JsonResponse

@@ -2,18 +2,15 @@
 
 const http = require('http');
 const WebSocket = require('ws');
+const { buildMap } = require('./build');
 
 // Leggi i parametri dalle variabili d'ambiente
 const backendUrl = process.env.BACKEND_URL;
 const apiUserEmail = process.env.API_USER_EMAIL;
 const apiUserPassword = process.env.API_USER_PASSWORD;
 const mapDetailId = process.env.MAP_DETAIL_ID;
+const playerId = process.env.PLAYER_ID;
 const wsPort = process.env.WS_PORT || 8080;
-
-console.log(`Map service started.`);
-console.log(`Using Credentials: ${apiUserEmail} / ${apiUserPassword ? '******' : 'MISSING'}`);
-console.log(`Map Detail ID: ${mapDetailId || 'MISSING'}`);
-console.log(`WebSocket Port: ${wsPort}`);
 
 // function to handle login and session
 let sessionCookie = null;
@@ -46,11 +43,9 @@ function findDetailsInCache(tileI, tileJ) {
 function parseTileWalkableFromApiResponse(response) {
   // La variabile viene popolata SOLO dalla risposta API
   if (response && Array.isArray(response.tile_walkable)) {
-    console.log(`[Map] tileWalkable received from API: ${response.tile_walkable.length}x${response.tile_walkable[0]?.length || 0}`);
     return response.tile_walkable;
   }
 
-  console.log('[Map] parseTileWalkableFromApiResponse: no tile_walkable array in API response');
   return null;
 }
 
@@ -61,11 +56,9 @@ function parseTileWalkableFromApiResponse(response) {
 function parseTileCoordinatesFromApiResponse(response) {
   // La variabile viene popolata SOLO dalla risposta API
   if (response && Array.isArray(response.tile_coordinates)) {
-    console.log(`[Map] tileCoordinates received from API: ${response.tile_coordinates.length}x${response.tile_coordinates[0]?.length || 0}`);
     return response.tile_coordinates;
   }
 
-  console.log('[Map] parseTileCoordinatesFromApiResponse: no tile_coordinates array in API response');
   return null;
 }
 
@@ -162,7 +155,6 @@ function handleWebSocketCommand(data, ws) {
 
 const wss = new WebSocket.Server({ port: wsPort, host: '0.0.0.0' });
 wss.on('listening', () => {
-  console.log(`[Map] WebSocket server listening on 0.0.0.0:${wsPort}`);
 });
 
 wss.on('connection', (ws) => {
@@ -251,8 +243,14 @@ function performLogin() {
       updateSession(resPost);
 
       if (resPost.statusCode === 302 || resPost.statusCode === 200 || resPost.statusCode === 204) {
-        console.log('Login successful, running initial get_tiles_by_map_detail...');
-        bootstrapAndStartLoop();
+        console.log('Login successful, running buildMap...');
+        buildMap({ backendUrl, sessionCookie, xsrfToken, playerId })
+          .catch((error) => {
+            console.error(`[Map] buildMap error: ${error.message}`);
+          })
+          .finally(() => {
+            bootstrapAndStartLoop();
+          });
       } else {
         console.error(`Login failed with status: ${resPost.statusCode}`);
         resPost.on('data', d => console.error(d.toString()));
@@ -272,9 +270,7 @@ async function bootstrapAndStartLoop() {
   try {
     const initialTiles = await callGetTilesByBirthRegion();
     latestTilesByBirthRegion = initialTiles;
-    console.log('[Map] Initial get_tiles_by_map_detail completed.');
   } catch (error) {
-    console.error(`[Map] Initial get_tiles_by_map_detail error: ${error.message}`);
   }
 
   // Fetch walkable finché non è disponibile (retry automatico, si ferma quando
@@ -289,10 +285,8 @@ async function bootstrapAndStartLoop() {
     callGetBirthRegionDetails()
       .then((details) => {
         latestBirthRegionDetails = details;
-        console.log('[Map] Initial get_map_detail_details completed.');
       })
       .catch((error) => {
-        console.error(`[Map] Initial get_map_detail_details error: ${error.message}`);
       })
       .finally(() => {
         runBirthRegionDetailsCycle();
@@ -334,7 +328,6 @@ function callGameApi(path, payload, label) {
       res.on('end', () => {
         try {
           const response = data ? JSON.parse(data) : {};
-          console.log(`[Map] ${label} response:`, response);
           resolve(response);
         } catch (error) {
           reject(new Error(`${label} invalid JSON response: ${error.message}`));
@@ -404,7 +397,6 @@ async function runCycle() {
 
   for (const result of results) {
     if (result.status === 'rejected') {
-      console.error(`[Map] Cycle error: ${result.reason.message}`);
     }
   }
 
@@ -423,15 +415,12 @@ function fetchTileWalkableUntilAvailable() {
 
       if (walkable && walkable.length > 0) {
         tileWalkable = walkable;
-        console.log(`[Map] tileWalkable loaded: ${walkable.length}x${walkable[0]?.length || 0} (retry stopped)`);
         return;
       }
 
-      console.log(`[Map] tileWalkable not available yet, retry in ${DATA_RETRY_INTERVAL_MS}ms...`);
       setTimeout(fetchTileWalkableUntilAvailable, DATA_RETRY_INTERVAL_MS);
     })
     .catch((error) => {
-      console.error(`[Map] fetchTileWalkableUntilAvailable error: ${error.message}, retry in ${DATA_RETRY_INTERVAL_MS}ms...`);
       setTimeout(fetchTileWalkableUntilAvailable, DATA_RETRY_INTERVAL_MS);
     });
 }
@@ -445,15 +434,12 @@ function fetchTileCoordinatesUntilAvailable() {
 
       if (coordinates && coordinates.length > 0) {
         tileCoordinates = coordinates;
-        console.log(`[Map] tileCoordinates loaded: ${coordinates.length}x${coordinates[0]?.length || 0} (retry stopped)`);
         return;
       }
 
-      console.log(`[Map] tileCoordinates not available yet, retry in ${DATA_RETRY_INTERVAL_MS}ms...`);
       setTimeout(fetchTileCoordinatesUntilAvailable, DATA_RETRY_INTERVAL_MS);
     })
     .catch((error) => {
-      console.error(`[Map] fetchTileCoordinatesUntilAvailable error: ${error.message}, retry in ${DATA_RETRY_INTERVAL_MS}ms...`);
       setTimeout(fetchTileCoordinatesUntilAvailable, DATA_RETRY_INTERVAL_MS);
     });
 }
@@ -462,10 +448,8 @@ function runBirthRegionDetailsCycle() {
   callGetBirthRegionDetails()
     .then((details) => {
       latestBirthRegionDetails = details;
-      console.log('[Map] Latest Birth Region Details');
     })
     .catch((error) => {
-      console.error(`[Map] Birth Region Details error: ${error.message}`);
     })
     .finally(() => {
       setTimeout(runBirthRegionDetailsCycle, 2000);
@@ -476,11 +460,10 @@ function runBirthRegionDetailsCycle() {
 function scheduleNextCycle() {
   setTimeout(() => {
     runCycle().catch((error) => {
-      console.error(`[Map] Unexpected cycle error: ${error.message}`);
       scheduleNextCycle();
     });
   }, 10000);
 }
 
-// Start flow
+// Start flow: prima il login, poi buildMap(), poi il resto.
 performLogin();
