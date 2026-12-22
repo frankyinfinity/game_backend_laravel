@@ -8,7 +8,7 @@ class MapDetailTile extends Model
 {
     protected $table = 'map_detail_tile';
 
-    protected $fillable = ['map_detail_id', 'tile_i', 'tile_j', 'json_tile', 'json_generator', 'json_coordinates'];
+    protected $fillable = ['map_detail_id', 'tile_i', 'tile_j', 'json_tile', 'json_generator', 'json_coordinates', 'data'];
 
     protected $casts = [
         'tile_i'           => 'integer',
@@ -16,6 +16,7 @@ class MapDetailTile extends Model
         'json_tile'        => 'array',
         'json_generator'   => 'array',
         'json_coordinates' => 'array',
+        'data'             => 'array',
     ];
 
     public function mapDetail()

@@ -394,6 +394,11 @@ class PlayerCreatedJob implements ShouldQueue
                     'json_tile' => json_encode($tileData),
                     'json_generator' => $generatorData ? json_encode($generatorData) : null,
                     'json_coordinates' => null,
+                    'data' => json_encode([
+                        'i' => $ti,
+                        'j' => $tj,
+                        'map_detail_id' => $detail->id,
+                    ]),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];

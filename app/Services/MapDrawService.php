@@ -162,7 +162,8 @@ class MapDrawService
             for ($j = 0; $j < $mapDetail->grid_width; $j++) {
 
                 // Top-left corner of the tile, read from the stored coordinates
-                $topLeft = $detailsByCoord->get($i . ':' . $j)?->json_coordinates['top_left'] ?? null;
+                $detailTile = $detailsByCoord->get($i . ':' . $j);
+                $topLeft = $detailTile?->json_coordinates['top_left'] ?? null;
                 $pixelX = (int) ($topLeft['x'] ?? $startPixelX + $j * $tileSize);
                 $pixelY = (int) ($topLeft['y'] ?? Helper::MAP_START_Y + $i * $tileSize);
 
@@ -208,6 +209,12 @@ class MapDrawService
                 $square->setColor($squareColor);
                 $isLiquid = is_array($tile) ? (($tile['type'] ?? null) === FamilyTile::TYPE_LIQUID) : (($tile->type ?? null) === FamilyTile::TYPE_LIQUID);
                 $square->addAttributes('alpha', $isLiquid ? 0.1 : 0);
+                // JSON di movimento (i, j, map_detail_id) dalla colonna data
+                // del MapDetailTile: disponibile nel frontend come
+                // objects['square_<i>_<j>'].attributes.data
+                if ($detailTile && !empty($detailTile->data)) {
+                    $square->addAttributes('data', $detailTile->data);
+                }
                 $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_DOWN, $jsContentClickTile);
                 $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_OVER, $jsContentPointerOverTile);
                 $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_OUT, $jsContentPointerOutTile);
