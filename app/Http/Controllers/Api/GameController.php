@@ -1934,6 +1934,7 @@ class GameController extends Controller
         $entityUid = $request->input('entity_uid');
         $tileI = $request->input('tile_i');
         $tileJ = $request->input('tile_j');
+        $mapDetailId = $request->input('map_detail_id');
 
         if (!$entityUid || $tileI === null || $tileJ === null) {
             return response()->json([
@@ -1971,9 +1972,14 @@ class GameController extends Controller
         $previousTileI = (int) $entity->tile_i;
         $previousTileJ = (int) $entity->tile_j;
 
-        $entity->update(['tile_i' => $tileI, 'tile_j' => $tileJ]);
+        $updateData = ['tile_i' => $tileI, 'tile_j' => $tileJ];
+        if ($mapDetailId !== null && is_numeric($mapDetailId)) {
+            $updateData['map_detail_id'] = (int) $mapDetailId;
+        }
 
-        Log::info("updateEntityPosition: entity {$entityUid} moved from ({$previousTileI}, {$previousTileJ}) to ({$tileI}, {$tileJ})");
+        $entity->update($updateData);
+
+        Log::info("updateEntityPosition: entity {$entityUid} moved from ({$previousTileI}, {$previousTileJ}) to ({$tileI}, {$tileJ})", ['map_detail_id' => $mapDetailId]);
 
         return response()->json([
             'success' => true,

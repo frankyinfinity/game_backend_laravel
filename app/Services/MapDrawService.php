@@ -133,6 +133,7 @@ class MapDrawService
         $jsContentClickTileTemplate = str_replace('__gateway_base__', $gatewayBaseUrl, $jsContentClickTileTemplate);
         $jsContentClickTileTemplate = str_replace('__PLAYER_ID__', (string) $player->id, $jsContentClickTileTemplate);
         $jsContentClickTileTemplate = str_replace('__MAP_CONTAINER_NAME__', 'map_' . $mapDetail->id, $jsContentClickTileTemplate);
+        $jsContentClickTileTemplate = str_replace('__MAP_DETAIL_ID__', (string) $mapDetail->id, $jsContentClickTileTemplate);
         $jsContentPointerTileTemplate = file_get_contents($jsPathPointerTile);
 
         ObjectCache::buffer($player->actual_session_id);

@@ -2384,6 +2384,10 @@ function moveEntityAlongPath(path, startI, startJ, tileCoordinates, callback) {
 // chiamata API quando le variabili locali non sono cambiate
 let lastPersistedTileI = null;
 let lastPersistedTileJ = null;
+// map_detail_id del tile cliccato che ha avviato il movimento corrente: viene
+// usato nell'update della posizione finale (può differire dalla mappa
+// dell'entity se il tile cliccato appartiene a un'altra mappa)
+let currentMovementMapDetailId = null;
 
 // Aggiorna sul DB la posizione dell'entity tramite l'API dedicata
 // (POST /api/auth/game/entity/update_position).
@@ -2416,11 +2420,19 @@ function updateEntityPositionOnApi(tileI, tileJ, callback) {
     return;
   }
 
-  const payload = JSON.stringify({
+  // map_detail_id: usa quello del tile cliccato (currentMovementMapDetailId)
+  // o quello dell'entity (env). Invia solo se è un numero valido > 0 per non
+  // sovrascrivere il valore corretto con 0/null.
+  const mapDetailIdToSend = currentMovementMapDetailId || entityMapDetailId;
+  const payloadObj = {
     entity_uid: entityUid,
     tile_i: numericI,
     tile_j: numericJ,
-  });
+  };
+  if (mapDetailIdToSend !== null && mapDetailIdToSend !== undefined && Number(mapDetailIdToSend) > 0) {
+    payloadObj.map_detail_id = Number(mapDetailIdToSend);
+  }
+  const payload = JSON.stringify(payloadObj);
 
   enqueueApiCallToQueue(MOVEMENT_QUEUE, (done) => {
     // Guardia contro doppie risoluzioni (es. timeout + errore): la coda viene
@@ -2502,6 +2514,14 @@ function updateEntityPositionOnApi(tileI, tileJ, callback) {
 // e calcola il percorso con BFS dalla posizione attuale al target
 // Supporta sia coordinate target (target_i, target_j) che azioni (up, down, left, right)
 function performMovement(params, callback) {
+  // map_detail_id del tile cliccato (opzionale): usato nell'update della
+  // posizione finale; se assente si usa quello dell'entity (env)
+  if (params && params.map_detail_id !== undefined && params.map_detail_id !== null) {
+    currentMovementMapDetailId = Number(params.map_detail_id);
+  } else {
+    currentMovementMapDetailId = null;
+  }
+
   if (!sessionCookie) {
     // Sessione non ancora pronta (login al boot in corso o riprovato):
     // aspetta (attivando il login) prima di rinunciare.

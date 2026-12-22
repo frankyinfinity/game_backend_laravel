@@ -179,6 +179,8 @@ class EntityDraw
 
             $jsContentMov = str_replace('__port__', $wsPort, $jsContentMov);
             $jsContentMov = str_replace('__action__', $direction, $jsContentMov);
+            $jsContentMov = str_replace('__ENTITY_UID__', (string) $dbEntity->uid, $jsContentMov);
+            $jsContentMov = str_replace('__MAP_DETAIL_ID__', (string) ($this->dbEntity->map_detail_id ?? 0), $jsContentMov);
 
             $jsMovPaths[$direction] = $jsContentMov;
 

@@ -27,7 +27,8 @@
                         command: 'move',
                         params: {
                             target_i: i,
-                            target_j: j
+                            target_j: j,
+                            map_detail_id: '__MAP_DETAIL_ID__'
                         }
                     }));
                 };
