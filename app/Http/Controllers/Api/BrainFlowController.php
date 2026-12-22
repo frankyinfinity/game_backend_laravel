@@ -482,10 +482,6 @@ class BrainFlowController extends Controller
         ];
 
         $buttonBases = [
-            $targetUid . '_button_up',
-            $targetUid . '_button_left',
-            $targetUid . '_button_down',
-            $targetUid . '_button_right',
             $targetUid . '_button_division',
         ];
         foreach ($buttonBases as $base) {

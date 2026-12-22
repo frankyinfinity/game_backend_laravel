@@ -180,79 +180,10 @@ class EntityDraw
 
         //WS Port
 
-        $jsMovPaths = [];
-        $directions = ['up', 'left', 'down', 'right'];
-        foreach ($directions as $direction) {
-
-            $jsPathMov = resource_path('js/function/entity/movement_ws.blade.php');
-            $jsContentMov = file_get_contents($jsPathMov);
-            $jsContentMov = str_replace('__gateway_base__', $gatewayBaseUrl, $jsContentMov);
-            $jsContentMov = Helper::setCommonJsCode($jsContentMov, Str::random(20));
-
-            $jsContentMov = str_replace('__port__', $wsPort, $jsContentMov);
-            $jsContentMov = str_replace('__action__', $direction, $jsContentMov);
-            $jsContentMov = str_replace('__ENTITY_UID__', (string) $dbEntity->uid, $jsContentMov);
-            $jsContentMov = str_replace('__MAP_DETAIL_ID__', (string) ($this->dbEntity->map_detail_id ?? 0), $jsContentMov);
-
-            $jsMovPaths[$direction] = $jsContentMov;
-
-        }
-
-        // Movement row
-        $panelY += 50;
-        $movementButtonsStartX = $panelX;
-        $upButton = new ButtonDraw($dbEntity->uid.'_button_up');
-        $upButton->setSize($sizeButton, $sizeButton);
-        $upButton->setOrigin($panelX, $panelY);
-        $upButton->setString('↑');
-        $upButton->setColorButton($colorButton);
-        $upButton->setColorString($colorString);
-        $upButton->setTextFontSize(22);
-        $upButton->setOnClick($jsMovPaths['up']);
-        $upButton->setRenderable(false);
-        $upButton->build();
-
-        //Left
-        $panelX += $sizeButton * 1.2;
-        $leftButton = new ButtonDraw($dbEntity->uid.'_button_left');
-        $leftButton->setSize($sizeButton, $sizeButton);
-        $leftButton->setOrigin($panelX, $panelY);
-        $leftButton->setString('←');
-        $leftButton->setColorButton($colorButton);
-        $leftButton->setColorString($colorString);
-        $leftButton->setTextFontSize(22);
-        $leftButton->setOnClick($jsMovPaths['left']);
-        $leftButton->setRenderable(false);
-        $leftButton->build();
-
-        //Down
-        $panelX += $sizeButton * 1.2;
-        $downButton = new ButtonDraw($dbEntity->uid.'_button_down');
-        $downButton->setSize($sizeButton, $sizeButton);
-        $downButton->setOrigin($panelX, $panelY);
-        $downButton->setString('↓');
-        $downButton->setColorButton($colorButton);
-        $downButton->setColorString($colorString);
-        $downButton->setTextFontSize(22);
-        $downButton->setOnClick($jsMovPaths['down']);
-        $downButton->setRenderable(false);
-        $downButton->build();
-
-        //Right
-        $panelX += $sizeButton * 1.2;
-        $rightButton = new ButtonDraw($dbEntity->uid.'_button_right');
-        $rightButton->setSize($sizeButton, $sizeButton);
-        $rightButton->setOrigin($panelX, $panelY);
-        $rightButton->setString('→');
-        $rightButton->setColorButton($colorButton);
-        $rightButton->setColorString($colorString);
-        $rightButton->setTextFontSize(22);
-        $rightButton->setOnClick($jsMovPaths['right']);
-        $rightButton->setRenderable(false);
-        $rightButton->build();
-
         // Division button (sempre disegnato, visibilità gestita da polling PlayerValue)
         $divisionButton = null;
+        $panelY += 50;
+        $movementButtonsStartX = $panelX;
         $divisionButtonY = $panelY + $sizeButton + 15;
 
         $jsPathDivision = resource_path('js/function/entity/click_division.blade.php');
@@ -403,10 +334,6 @@ class EntityDraw
         $entityImage->addChild($panel);
         $panel->addChild($text1);
         $panel->addChild($text2);
-        foreach ($upButton->getDrawItems() as $item) {$panel->addChild($item);}
-        foreach ($leftButton->getDrawItems() as $item) {$panel->addChild($item);}
-        foreach ($downButton->getDrawItems() as $item) {$panel->addChild($item);}
-        foreach ($rightButton->getDrawItems() as $item) {$panel->addChild($item);}
         if ($divisionButton !== null) {
             foreach ($divisionButton->getDrawItems() as $item) {$panel->addChild($item);}
         }
@@ -431,10 +358,6 @@ class EntityDraw
         $this->drawItems[] = $text2->buildJson();
         $this->drawItems[] = $closePanelButton->buildJson();
         $this->drawItems[] = $closePanelText->buildJson();
-        foreach ($upButton->getDrawItems() as $item) {$this->drawItems[] = $item->buildJson();}
-        foreach ($leftButton->getDrawItems() as $item) {$this->drawItems[] = $item->buildJson();}
-        foreach ($downButton->getDrawItems() as $item) {$this->drawItems[] = $item->buildJson();}
-        foreach ($rightButton->getDrawItems() as $item) {$this->drawItems[] = $item->buildJson();}
         if ($divisionButton !== null) {
             foreach ($divisionButton->getDrawItems() as $item) {$this->drawItems[] = $item->buildJson();}
         }
