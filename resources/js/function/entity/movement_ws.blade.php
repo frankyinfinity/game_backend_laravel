@@ -4,7 +4,6 @@
 
         let action = '__action__';
         let entityUid = '__ENTITY_UID__';
-        let mapDetailId = '__MAP_DETAIL_ID__';
         let port = '__port__';
         
         if (!port) {
@@ -12,21 +11,17 @@
             return;
         }
 
-        // Legge la posizione corrente dal testo del pannello entity
-        // ("I: x - J: y"), aggiornato a ogni step del movimento
-        let currentI = null;
-        let currentJ = null;
-        let textObj = (typeof objects !== 'undefined') ? objects[entityUid + '_text_row_2'] : null;
-        if (textObj && textObj.text) {
-            let match = String(textObj.text).match(/I:\s*(-?\d+)\s*-\s*J:\s*(-?\d+)/);
-            if (match) {
-                currentI = parseInt(match[1], 10);
-                currentJ = parseInt(match[2], 10);
-            }
-        }
+        // Legge la posizione corrente dal TileDraw dedicato (position_tile),
+        // aggiornato a ogni step del movimento dal container entity.
+        let positionTileUid = entityUid + '_position_tile';
+        let positionTileObj = (typeof objects !== 'undefined') ? objects[positionTileUid] : null;
+        let attrs = (positionTileObj && positionTileObj.attributes) ? positionTileObj.attributes : {};
+        let currentI = parseInt(attrs.tile_i, 10);
+        let currentJ = parseInt(attrs.tile_j, 10);
+        let mapDetailId = attrs.map_detail_id || '__MAP_DETAIL_ID__';
 
-        if (currentI === null || currentJ === null) {
-            console.error('[Movement] Impossibile leggere posizione corrente entity da', entityUid + '_text_row_2');
+        if (!Number.isFinite(currentI) || !Number.isFinite(currentJ)) {
+            console.error('[Movement] Impossibile leggere posizione corrente entity da attributi', entityUid);
             return;
         }
 

@@ -128,6 +128,18 @@ class EntityDraw
         $entityImage->addAttributes('ws_port', $wsPort);
         $entityImage->addAttributes('player_port', $playerWsPort);
 
+        // TileDraw dedicato alla posizione: memorizza tile_i/tile_j/map_detail_id
+        // e viene aggiornato a ogni step del movimento dal container entity.
+        // movement_ws legge da qui per calcolare il target corrente.
+        $positionTile = new Rectangle($dbEntity->uid.'_position_tile');
+        $positionTile->setOrigin($centerSquare['x'], $centerSquare['y']);
+        $positionTile->setSize(1, 1);
+        $positionTile->setColor(Colors::WHITE);
+        $positionTile->setRenderable(false);
+        $positionTile->addAttributes('tile_i', (int) $dbEntity->tile_i);
+        $positionTile->addAttributes('tile_j', (int) $dbEntity->tile_j);
+        $positionTile->addAttributes('map_detail_id', (int) ($dbEntity->map_detail_id ?? 0));
+
         //Panel
         $panelX = $centerSquare['x'] + ($size / 3);
         $panelY = $centerSquare['y'] + ($size / 3);
@@ -413,6 +425,7 @@ class EntityDraw
 
         //Get JSON
         $this->drawItems[] = $entityImage->buildJson();
+        $this->drawItems[] = $positionTile->buildJson();
         $this->drawItems[] = $panel->buildJson();
         $this->drawItems[] = $text1->buildJson();
         $this->drawItems[] = $text2->buildJson();

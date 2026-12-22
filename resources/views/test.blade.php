@@ -1120,6 +1120,14 @@
                                 }
                             });
                         }
+                        // Aggiorna anche l'oggetto dati (objects) così che i
+                        // movement_ws possano leggere attributi aggiornati
+                        // (tile_i/tile_j/map_detail_id su position_tile).
+                        if (objects[item.uid] && objects[item.uid].attributes) {
+                            Object.keys(item.attributes).forEach(key => {
+                                objects[item.uid].attributes[key] = item.attributes[key];
+                            });
+                        }
                     } else if (itemType === 'clear') {
                         let shape = shapes[item.uid];
                         if (modalViewportMasks[item.uid]) {

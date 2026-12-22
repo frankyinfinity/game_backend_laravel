@@ -2184,8 +2184,9 @@ function buildMoveEntityDrawCode(fromI, fromJ, toI, toJ, tileCoordinates) {
     '  var rootObject = (typeof objects !== "undefined") ? objects[rootUid] : null;',
     '  if (!rootObject) { console.warn("[EntityDraw] immagine entity non trovata:", rootUid); return; }',
     '  var uids = (rootObject.attributes && Array.isArray(rootObject.attributes.uids)) ? rootObject.attributes.uids : [rootUid];',
+    '  var positionTileUid = rootUid + "_position_tile";',
     '  uids.forEach(function (uid) {',
-    '    if (uid === rootUid) return; // immagine aggiornata dall\'item update (x/y assoluti)',
+    '    if (uid === rootUid || uid === positionTileUid) return; // immagine e position_tile aggiornati dagli item update',
     '    var entityObject = objects[uid];',
     '    if (!entityObject) return;',
     '    if (typeof entityObject.x === "number") entityObject.x += deltaX;',
@@ -2242,6 +2243,19 @@ function buildEntityDrawMoveItems(fromI, fromJ, toI, toJ, tileCoordinates) {
       type: 'update',
       uid: entityUid,
       attributes: { x: toCenter.x, y: toCenter.y, z_index: ENTITY_Z_INDEX },
+    },
+    {
+      // TileDraw posizione: memorizza tile_i/tile_j/map_detail_id correnti.
+      // movement_ws legge da qui per calcolare il target del prossimo movimento.
+      type: 'update',
+      uid: entityUid + '_position_tile',
+      attributes: {
+        x: toCenter.x,
+        y: toCenter.y,
+        tile_i: toI,
+        tile_j: toJ,
+        map_detail_id: currentMovementMapDetailId || entityMapDetailId,
+      },
     },
     {
       // Tile di partenza: l'entity lo ha lasciato → riaggancia gli eventi over
