@@ -27,9 +27,20 @@
                 </div>
             </div>
             <div class="col-12">
-                <ul class="nav nav-tabs mb-3" id="tileFilterTabs">
+                <ul class="nav nav-tabs mb-2" id="tileFilterTabs">
                     <li class="nav-item">
                         <a class="nav-link active" href="#" data-family-tile-id="all">Tutte</a>
+                    </li>
+                </ul>
+                <ul class="nav nav-tabs mb-3" id="tileStateTabs">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="#" data-state="all">Stato: Tutti</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-state="created">Creati</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-state="completed">Completati</a>
                     </li>
                 </ul>
                 <div class="material-datatables">
@@ -65,6 +76,7 @@
     var stateLabels = @json(\App\Models\Tile::getStateLabels());
     var familyTiles = @json(\App\Models\FamilyTile::all()->pluck('name', 'id')->toArray());
     var currentFilter = 'all';
+    var currentState = 'all';
     var createUrl = '{{ route("tiles.create") }}';
 
     $(document).ready(function () {
@@ -79,6 +91,15 @@
             $('.nav-link', '#tileFilterTabs').removeClass('active');
             $(this).addClass('active');
             currentFilter = $(this).data('family-tile-id');
+            table.ajax.url('{{ route('tiles.datatable') }}').load();
+        });
+
+        // Handle state tab clicks
+        $(document).on('click', '#tileStateTabs .nav-link', function (e) {
+            e.preventDefault();
+            $('.nav-link', '#tileStateTabs').removeClass('active');
+            $(this).addClass('active');
+            currentState = $(this).data('state');
             table.ajax.url('{{ route('tiles.datatable') }}').load();
         });
 
@@ -110,6 +131,9 @@
                 data: function (d) {
                     if (currentFilter !== 'all') {
                         d.family_tile_id = currentFilter;
+                    }
+                    if (currentState !== 'all') {
+                        d.state = currentState;
                     }
                 },
             },

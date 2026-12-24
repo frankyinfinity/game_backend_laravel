@@ -28,10 +28,17 @@ class TileController extends Controller
 
     public function listDataTable(Request $request)
     {
-        $query = Tile::with('familyTile');
-        
+        $query = Tile::with('familyTile')
+            ->where(function ($q) {
+                $q->where('state', '!=', Tile::STATE_EXTENDED)->orWhereNull('state');
+            });
+
         if ($request->has('family_tile_id') && $request->family_tile_id !== 'all') {
             $query->where('family_tile_id', $request->family_tile_id);
+        }
+
+        if ($request->has('state') && $request->state !== 'all') {
+            $query->where('state', $request->state);
         }
         
         return datatables($query->get())

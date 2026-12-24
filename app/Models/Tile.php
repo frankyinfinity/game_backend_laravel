@@ -8,6 +8,7 @@ class Tile extends Model
 {
     public const STATE_CREATED = 'created';
     public const STATE_COMPLETED = 'completed';
+    public const STATE_EXTENDED = 'extended';
 
     protected $fillable = [
         'name',

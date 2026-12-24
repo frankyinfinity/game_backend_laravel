@@ -360,6 +360,11 @@ return [
                             'url'  => '/tiles',
                             'icon' => 'fas fa-th',
                         ],
+                        [
+                            'text' => 'Clima',
+                            'url'  => '/climates',
+                            'icon' => 'fas fa-leaf',
+                        ],
                     ]
                 ],
                 [
@@ -367,11 +372,6 @@ return [
                     'icon'    => 'fas fa-globe',
                     'icon_color' => 'teal',
                     'submenu' => [
-                        [
-                            'text' => 'Stella',
-                            'url'  => '/stars',
-                            'icon' => 'fas fa-star',
-                        ],
                         [
                             'text' => 'Clima',
                             'url'  => '/climates',
