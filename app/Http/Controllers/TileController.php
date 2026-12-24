@@ -62,6 +62,7 @@ class TileController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'family_tile_id' => 'required|exists:family_tiles,id',
+            'state' => 'nullable|in:' . Tile::STATE_CREATED . ',' . Tile::STATE_COMPLETED,
         ]);
 
         $family = \App\Models\FamilyTile::find($request->family_tile_id);
@@ -72,6 +73,7 @@ class TileController extends Controller
             "family_tile_id" => $request->family_tile_id,
             "color" => "#ffffff",
             "type" => $type,
+            "state" => $request->state ?: Tile::STATE_CREATED,
         ]);
 
         return redirect(route('tiles.index'))->with('success', 'Tile creato con successo.');
@@ -105,16 +107,26 @@ class TileController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'family_tile_id' => 'required|exists:family_tiles,id',
+            'state' => 'nullable|in:' . Tile::STATE_CREATED . ',' . Tile::STATE_COMPLETED,
             'image_base64' => 'nullable|string',
         ]);
 
         $tile = Tile::query()->findOrFail($id);
+
+        // Un tile completato non è più modificabile
+        if ($tile->state === Tile::STATE_COMPLETED) {
+            return redirect(route('tiles.index'))->with('error', 'Tile completato: non è più modificabile.');
+        }
 
         $fields = [
             "name" => $request->name,
             "family_tile_id" => $request->family_tile_id,
             "color" => "#ffffff",
         ];
+
+        if ($request->filled('state')) {
+            $fields['state'] = $request->state;
+        }
 
         $tile->update($fields);
 
@@ -128,6 +140,9 @@ class TileController extends Controller
 
             // Also copy to public disk for web access if needed
             \Storage::disk('public')->put('tiles/'.$imageName, base64_decode($imageData));
+
+            // Memorizza il nome dell'immagine sul tile
+            $tile->update(['image' => $imageName]);
         }
 
         return redirect(route('tiles.index'));

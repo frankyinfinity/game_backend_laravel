@@ -65,7 +65,7 @@ class RegionController extends Controller
         if (!$region->isMapEditable() && $region->state !== \App\Models\Region::STATE_COMPLETED) {
             return redirect()->route('regions.edit', $id)->with('error', 'Non è possibile modificare o visualizzare la mappa in questo stato.');
         }
-        $tiles = Tile::query()->orderBy('name')->get();
+        $tiles = Tile::query()->where('state', Tile::STATE_COMPLETED)->orderBy('name')->get();
         foreach ($tiles as $tile) {
             $tile->text_color = 'color: ' . $tile->color;
         }
@@ -282,7 +282,7 @@ class RegionController extends Controller
     {
 
         $region = Region::query()->where('id', $request->region_id)->first();
-        $tile = Tile::query()->where('id', $request->tile_id)->first();
+        $tile = Tile::query()->where('id', $request->tile_id)->where('state', Tile::STATE_COMPLETED)->first();
         $tile_i = (int) $request->tile_i;
         $tile_j = (int) $request->tile_j;
 
@@ -344,6 +344,7 @@ class RegionController extends Controller
 
         $tilesById = Tile::query()
             ->whereIn('id', $tileIds)
+            ->where('state', Tile::STATE_COMPLETED)
             ->get()
             ->keyBy('id');
 
@@ -650,7 +651,7 @@ class RegionController extends Controller
             'dims' => $dims,
         ], now()->addMinutes(30));
 
-        $tiles = Tile::query()->orderBy('name')->get(['id', 'name', 'color', 'family_tile_id']);
+        $tiles = Tile::query()->where('state', Tile::STATE_COMPLETED)->orderBy('name')->get(['id', 'name', 'color', 'family_tile_id']);
 
         return response()->json([
             'success' => true,

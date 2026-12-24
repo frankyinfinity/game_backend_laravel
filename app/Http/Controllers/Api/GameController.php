@@ -1067,7 +1067,7 @@ class GameController extends Controller
             $map = json_decode($jsonContent, true);
             $entries = Region::normalizeMap($map);
             $tileIds = array_values(array_unique(array_filter(array_map(fn($e) => $e['tile_id'] ?? null, $entries))));
-            $tiles = Tile::whereIn('id', $tileIds)->get()->keyBy('id');
+            $tiles = Tile::query()->whereIn('id', $tileIds)->where('state', Tile::STATE_COMPLETED)->get()->keyBy('id');
             foreach ($entries as $e) {
                 $tid = $e['tile_id'] ?? null;
                 if (!$tid) continue;
@@ -1266,7 +1266,7 @@ class GameController extends Controller
         ObjectCache::buffer($sessionId);
         $drawItems = [];
 
-        $tiles = Tile::all();
+        $tiles = Tile::query()->where('state', Tile::STATE_COMPLETED)->get();
         foreach ($tiles as $tile) {
 
             $percentage = 0;

@@ -65,7 +65,7 @@ class GenerateWorldJob implements ShouldQueue
                 $tileIds[] = $tileId;
             }
         }
-        $tilesById = Tile::query()->whereIn('id', array_unique($tileIds))->get()->keyBy('id');
+        $tilesById = Tile::query()->whereIn('id', array_unique($tileIds))->where('state', Tile::STATE_COMPLETED)->get()->keyBy('id');
 
         $gen = new WorldGenerator((int) $cached['seed']);
         $params = $cached['params'] ?? [];

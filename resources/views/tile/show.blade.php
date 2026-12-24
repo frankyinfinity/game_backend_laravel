@@ -7,6 +7,7 @@
 @stop
 
 @section('content')
+@php $isCompleted = ($tile->state ?? 'created') === 'completed'; @endphp
 <form action="{{ route('tiles.update', $tile) }}" method="POST">
     @csrf
     @method('PUT')
@@ -25,7 +26,13 @@
             </ul>
         </div>
 
+        @if($isCompleted)
+        <div class="alert alert-success m-3 mb-0" role="alert">
+            <i class="fas fa-lock"></i> Tile completato: informazioni e grafica non sono più modificabili.
+        </div>
+        @endif
         <div class="card-body">
+            <fieldset @if($isCompleted) disabled @endif style="border:0;padding:0;margin:0;min-width:0;">
             <div class="tab-content" id="main-tabs-content">
 
                 <!-- TAB INFORMAZIONI PRINCIPALI -->
@@ -73,12 +80,21 @@
                 </div>
 
             </div>
+            </fieldset>
         </div>
 
         <div class="card-footer" id="main-form-footer">
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-save"></i> Salva
-            </button>
+            @if(!$isCompleted)
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Salva
+                </button>
+                @if(!empty($tile->image))
+                    <button type="submit" name="state" value="completed" class="btn btn-success"
+                        onclick="return confirm('Confermi di voler segnare il tile come completato? Da quel momento non sarà più modificabile.');">
+                        <i class="fas fa-check"></i> Completa
+                    </button>
+                @endif
+            @endif
             <a href="{{ route('tiles.index') }}" class="btn btn-secondary">
                 <i class="fas fa-times"></i> Annulla
             </a>
@@ -88,6 +104,15 @@
 @stop
 
 @section('js')
+    @if($isCompleted)
+    <style>
+        #pixel-editor-container-tile,
+        #preview-canvas-tile {
+            pointer-events: none;
+            opacity: 0.6;
+        }
+    </style>
+    @endif
     <script> 
         $(document).ready(function () {
 

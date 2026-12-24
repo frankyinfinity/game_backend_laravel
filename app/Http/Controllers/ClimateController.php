@@ -28,7 +28,7 @@ class ClimateController extends Controller
      */
     public function create()
     {
-        $tiles = Tile::query()->orderBy('name')->get();
+        $tiles = Tile::query()->where('state', Tile::STATE_COMPLETED)->orderBy('name')->get();
         return view("climate.create", compact("tiles"));
     }
 
@@ -56,7 +56,7 @@ class ClimateController extends Controller
     public function show(string $id)
     {
         $climate = Climate::query()->findOrFail($id);
-        $tiles = Tile::query()->orderBy('name')->get();
+        $tiles = Tile::query()->where('state', Tile::STATE_COMPLETED)->orderBy('name')->get();
         return view("climate.show", compact("climate", "tiles"));
     }
 

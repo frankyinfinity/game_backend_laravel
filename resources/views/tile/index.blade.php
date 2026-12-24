@@ -46,6 +46,7 @@
                             <th>Nome</th>
                             <th>Grafica</th>
                             <th>Famiglia Tile</th>
+                            <th>Stato</th>
                             <th>Azioni</th>
                             </tr>
                         </thead>
@@ -61,6 +62,7 @@
 @section('js')
 <script>
     var typeLabels = @json(\App\Models\FamilyTile::getTypeLabels());
+    var stateLabels = @json(\App\Models\Tile::getStateLabels());
     var familyTiles = @json(\App\Models\FamilyTile::all()->pluck('name', 'id')->toArray());
     var currentFilter = 'all';
     var createUrl = '{{ route("tiles.create") }}';
@@ -123,6 +125,7 @@
                 { data: "name", name: "name" },
                 { data: "color", name: "color" },
                 { data: "family_tile_name", name: "family_tile_name" },
+                { data: "state", name: "state" },
                 { data: "id", name: "id" },
             ],
             sDom: '<"dataTables_top"lfBr>t<"dataTables_bottom"ip><"clear">',
@@ -150,9 +153,17 @@
                 },
                 {
                     render: function (data, type, row) {
-                        return '<button type="button" class="btn btn-primary btn-block btn-sm btn_edit" data-id="' + data + '"><i class="fa fa-edit"></i></button>';
+                        var label = stateLabels[data] || data || '-';
+                        var cls = (data === 'completed') ? 'badge-success' : 'badge-warning';
+                        return '<span class="badge ' + cls + '">' + label + '</span>';
                     },
                     targets: 4
+                },
+                {
+                    render: function (data, type, row) {
+                        return '<button type="button" class="btn btn-primary btn-block btn-sm btn_edit" data-id="' + data + '"><i class="fa fa-edit"></i></button>';
+                    },
+                    targets: 5
                 },
             ],
         });

@@ -254,7 +254,7 @@ class ElementController extends Controller
         $climates = Climate::orderBy('name')->get();
 
         // Fetch all tiles for diffusion tab
-        $allTiles = Tile::orderBy('name')->get();
+        $allTiles = Tile::query()->where('state', Tile::STATE_COMPLETED)->orderBy('name')->get();
 
         // Fetch existing diffusion data
         $existingDiffusion = ElementHasTile::where('element_id', $element->id)->get();
@@ -2416,7 +2416,7 @@ class ElementController extends Controller
         $element->load('climates');
 
         // Fetch all tiles for diffusion tab
-        $allTiles = Tile::orderBy('name')->get();
+        $allTiles = Tile::query()->where('state', Tile::STATE_COMPLETED)->orderBy('name')->get();
 
         // Fetch existing diffusion data
         $existingDiffusion = ElementHasTile::where('element_id', $element->id)->get();

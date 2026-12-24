@@ -88,7 +88,7 @@ class GenerateRegionImagesJob implements ShouldQueue
             for ($x = 0; $x < $width; $x++) {
                 $tileId = $tileAt[$y . '_' . $x] ?? null;
                 if ($tileId) {
-                    $tile = Tile::find($tileId);
+                    $tile = Tile::query()->where('state', Tile::STATE_COMPLETED)->find($tileId);
                     if ($tile && Storage::disk('tile')->exists($tile->id . '.png')) {
                         $tileImagePath = Storage::disk('tile')->path($tile->id . '.png');
                         $tileImage = $manager->decode($tileImagePath);

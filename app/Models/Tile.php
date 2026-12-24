@@ -6,12 +6,25 @@ use Illuminate\Database\Eloquent\Model;
 
 class Tile extends Model
 {
+    public const STATE_CREATED = 'created';
+    public const STATE_COMPLETED = 'completed';
+
     protected $fillable = [
         'name',
         'family_tile_id',
         'color',
         'type',
+        'state',
+        'image',
     ];
+
+    public static function getStateLabels(): array
+    {
+        return [
+            self::STATE_CREATED => 'Creato',
+            self::STATE_COMPLETED => 'Completato',
+        ];
+    }
 
     protected static function booted()
     {
