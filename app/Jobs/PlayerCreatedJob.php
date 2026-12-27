@@ -58,6 +58,11 @@ class PlayerCreatedJob implements ShouldQueue
 
     public $timeout = 300; // 5 minutes
 
+    /**
+     * Raggio del bordo extended attorno a ogni MapDetail (in tile).
+     */
+    protected const EXTENDED_RADIUS = 2;
+
     protected $player;
 
     protected $registrationData;
@@ -309,177 +314,130 @@ class PlayerCreatedJob implements ShouldQueue
             return is_array($tile) && isset($tile['id']) ? (int) $tile['id'] : null;
         };
 
+        $R = self::EXTENDED_RADIUS;
+
         // Celle extended: [tile_i, tile_j, tile_id sorgente, map_detail_id vicino, i/j sorgente]
-        // I bordi usano la riga/colonna piu' vicina del vicino; gli angoli
-        // usano il tile d'angolo del vicino diagonale (se esiste).
+        // I bordi usano la riga/colonna piu' vicina del vicino (anelli r=1..R);
+        // gli angoli sono blocchi R×R: prima il vicino diagonale, poi i laterali.
         $cells = [];
 
-        if ($top) {
-            $srcTi = (int) $top->grid_height - 1;
-            for ($tj = 0; $tj < $gridW; $tj++) {
-                $src = $sourceTileId($top, $srcTi, $tj);
+        // Ritorna la cella extended per un angolo provando i candidati in ordine
+        $cornerCell = function (int $ti, int $tj, array $candidates) use ($sourceTileId): ?array {
+            foreach ($candidates as [$neighbor, $sti, $stj]) {
+                $src = $sourceTileId($neighbor, $sti, $stj);
                 if ($src) {
-                    $cells[] = [-1, $tj, $src, $top->id, $srcTi, $tj];
+                    return [$ti, $tj, $src, $neighbor->id, $sti, $stj];
+                }
+            }
+            return null;
+        };
+
+        if ($top) {
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTi = (int) $top->grid_height - $r;
+                for ($tj = 0; $tj < $gridW; $tj++) {
+                    $src = $sourceTileId($top, $srcTi, $tj);
+                    if ($src) {
+                        $cells[] = [-$r, $tj, $src, $top->id, $srcTi, $tj];
+                    }
                 }
             }
         }
         if ($bottom) {
-            for ($tj = 0; $tj < $gridW; $tj++) {
-                $src = $sourceTileId($bottom, 0, $tj);
-                if ($src) {
-                    $cells[] = [$gridH, $tj, $src, $bottom->id, 0, $tj];
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTi = $r - 1;
+                for ($tj = 0; $tj < $gridW; $tj++) {
+                    $src = $sourceTileId($bottom, $srcTi, $tj);
+                    if ($src) {
+                        $cells[] = [$gridH - 1 + $r, $tj, $src, $bottom->id, $srcTi, $tj];
+                    }
                 }
             }
         }
         if ($left) {
-            $srcTj = (int) $left->grid_width - 1;
-            for ($ti = 0; $ti < $gridH; $ti++) {
-                $src = $sourceTileId($left, $ti, $srcTj);
-                if ($src) {
-                    $cells[] = [$ti, -1, $src, $left->id, $ti, $srcTj];
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTj = (int) $left->grid_width - $r;
+                for ($ti = 0; $ti < $gridH; $ti++) {
+                    $src = $sourceTileId($left, $ti, $srcTj);
+                    if ($src) {
+                        $cells[] = [$ti, -$r, $src, $left->id, $ti, $srcTj];
+                    }
                 }
             }
         }
         if ($right) {
-            for ($ti = 0; $ti < $gridH; $ti++) {
-                $src = $sourceTileId($right, $ti, 0);
-                if ($src) {
-                    $cells[] = [$ti, $gridW, $src, $right->id, $ti, 0];
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTj = $r - 1;
+                for ($ti = 0; $ti < $gridH; $ti++) {
+                    $src = $sourceTileId($right, $ti, $srcTj);
+                    if ($src) {
+                        $cells[] = [$ti, $gridW - 1 + $r, $src, $right->id, $ti, $srcTj];
+                    }
                 }
             }
         }
-        // Angoli: prima il vicino diagonale, altrimenti il vicino laterale
-        // (cosi' il bordo e' sempre completo quando c'e' un lato adiacente).
-        if ($topLeft || $top || $left) {
-            $src = null;
-            $srcDetailId = null;
-            $srcTi = null;
-            $srcTj = null;
-            if ($topLeft) {
-                $srcTi = (int) $topLeft->grid_height - 1;
-                $srcTj = (int) $topLeft->grid_width - 1;
-                $src = $sourceTileId($topLeft, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $topLeft->id;
+
+        for ($ri = 1; $ri <= $R; $ri++) {
+            for ($rj = 1; $rj <= $R; $rj++) {
+                // topLeft
+                $candidates = [];
+                if ($topLeft) {
+                    $candidates[] = [$topLeft, (int) $topLeft->grid_height - $ri, (int) $topLeft->grid_width - $rj];
                 }
-            }
-            if (!$src && $top) {
-                $srcTi = (int) $top->grid_height - 1;
-                $srcTj = 0;
-                $src = $sourceTileId($top, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $top->id;
+                if ($top) {
+                    $candidates[] = [$top, (int) $top->grid_height - $ri, 0];
                 }
-            }
-            if (!$src && $left) {
-                $srcTi = 0;
-                $srcTj = (int) $left->grid_width - 1;
-                $src = $sourceTileId($left, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $left->id;
+                if ($left) {
+                    $candidates[] = [$left, 0, (int) $left->grid_width - $rj];
                 }
-            }
-            if ($src) {
-                $cells[] = [-1, -1, $src, $srcDetailId, $srcTi, $srcTj];
-            }
-        }
-        if ($topRight || $top || $right) {
-            $src = null;
-            $srcDetailId = null;
-            $srcTi = null;
-            $srcTj = null;
-            if ($topRight) {
-                $srcTi = (int) $topRight->grid_height - 1;
-                $srcTj = 0;
-                $src = $sourceTileId($topRight, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $topRight->id;
+                if ($candidates && ($cell = $cornerCell(-$ri, -$rj, $candidates))) {
+                    $cells[] = $cell;
                 }
-            }
-            if (!$src && $top) {
-                $srcTi = (int) $top->grid_height - 1;
-                $srcTj = (int) $top->grid_width - 1;
-                $src = $sourceTileId($top, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $top->id;
+
+                // topRight
+                $candidates = [];
+                if ($topRight) {
+                    $candidates[] = [$topRight, (int) $topRight->grid_height - $ri, $rj - 1];
                 }
-            }
-            if (!$src && $right) {
-                $srcTi = 0;
-                $srcTj = 0;
-                $src = $sourceTileId($right, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $right->id;
+                if ($top) {
+                    $candidates[] = [$top, (int) $top->grid_height - $ri, (int) $top->grid_width - 1];
                 }
-            }
-            if ($src) {
-                $cells[] = [-1, $gridW, $src, $srcDetailId, $srcTi, $srcTj];
-            }
-        }
-        if ($bottomLeft || $bottom || $left) {
-            $src = null;
-            $srcDetailId = null;
-            $srcTi = null;
-            $srcTj = null;
-            if ($bottomLeft) {
-                $srcTi = 0;
-                $srcTj = (int) $bottomLeft->grid_width - 1;
-                $src = $sourceTileId($bottomLeft, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $bottomLeft->id;
+                if ($right) {
+                    $candidates[] = [$right, $ri - 1, $rj - 1];
                 }
-            }
-            if (!$src && $bottom) {
-                $srcTi = 0;
-                $srcTj = 0;
-                $src = $sourceTileId($bottom, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $bottom->id;
+                if ($candidates && ($cell = $cornerCell(-$ri, $gridW - 1 + $rj, $candidates))) {
+                    $cells[] = $cell;
                 }
-            }
-            if (!$src && $left) {
-                $srcTi = (int) $left->grid_height - 1;
-                $srcTj = (int) $left->grid_width - 1;
-                $src = $sourceTileId($left, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $left->id;
+
+                // bottomLeft
+                $candidates = [];
+                if ($bottomLeft) {
+                    $candidates[] = [$bottomLeft, $ri - 1, (int) $bottomLeft->grid_width - $rj];
                 }
-            }
-            if ($src) {
-                $cells[] = [$gridH, -1, $src, $srcDetailId, $srcTi, $srcTj];
-            }
-        }
-        if ($bottomRight || $bottom || $right) {
-            $src = null;
-            $srcDetailId = null;
-            $srcTi = null;
-            $srcTj = null;
-            if ($bottomRight) {
-                $srcTi = 0;
-                $srcTj = 0;
-                $src = $sourceTileId($bottomRight, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $bottomRight->id;
+                if ($bottom) {
+                    $candidates[] = [$bottom, $ri - 1, 0];
                 }
-            }
-            if (!$src && $bottom) {
-                $srcTi = 0;
-                $srcTj = (int) $bottom->grid_width - 1;
-                $src = $sourceTileId($bottom, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $bottom->id;
+                if ($left) {
+                    $candidates[] = [$left, (int) $left->grid_height - $ri, (int) $left->grid_width - $rj];
                 }
-            }
-            if (!$src && $right) {
-                $srcTi = (int) $right->grid_height - 1;
-                $srcTj = 0;
-                $src = $sourceTileId($right, $srcTi, $srcTj);
-                if ($src) {
-                    $srcDetailId = $right->id;
+                if ($candidates && ($cell = $cornerCell($gridH - 1 + $ri, -$rj, $candidates))) {
+                    $cells[] = $cell;
                 }
-            }
-            if ($src) {
-                $cells[] = [$gridH, $gridW, $src, $srcDetailId, $srcTi, $srcTj];
+
+                // bottomRight
+                $candidates = [];
+                if ($bottomRight) {
+                    $candidates[] = [$bottomRight, $ri - 1, $rj - 1];
+                }
+                if ($bottom) {
+                    $candidates[] = [$bottom, $ri - 1, (int) $bottom->grid_width - 1];
+                }
+                if ($right) {
+                    $candidates[] = [$right, (int) $right->grid_height - $ri, $rj - 1];
+                }
+                if ($candidates && ($cell = $cornerCell($gridH - 1 + $ri, $gridW - 1 + $rj, $candidates))) {
+                    $cells[] = $cell;
+                }
             }
         }
 
@@ -552,10 +510,11 @@ class PlayerCreatedJob implements ShouldQueue
         $gridW = (int) $detail->grid_width;
         $gridH = (int) $detail->grid_height;
 
-        $minI = $hasTop ? -1 : 0;
-        $maxI = $hasBottom ? $gridH : $gridH - 1;
-        $minJ = $hasLeft ? -1 : 0;
-        $maxJ = $hasRight ? $gridW : $gridW - 1;
+        $R = self::EXTENDED_RADIUS;
+        $minI = $hasTop ? -$R : 0;
+        $maxI = $hasBottom ? $gridH - 1 + $R : $gridH - 1;
+        $minJ = $hasLeft ? -$R : 0;
+        $maxJ = $hasRight ? $gridW - 1 + $R : $gridW - 1;
 
         $manager = ImageManager::usingDriver(Driver::class);
         $canvas = $manager->createImage(($maxJ - $minJ + 1) * $tileSize, ($maxI - $minI + 1) * $tileSize);
