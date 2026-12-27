@@ -1,0 +1,428 @@
+<?php
+
+namespace App\Services;
+
+use App\Helper\Helper;
+use App\Models\MapDetail;
+use App\Models\MapDetailTile;
+use App\Models\Tile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\ImageManager;
+
+/**
+ * Genera il bordo di tile extended (type=extended) attorno a ogni MapDetail
+ * in base alle regioni adiacenti, e rigenera l'immagine del MapDetail.
+ *
+ * Logica condivisa tra PlayerCreatedJob (registrazione player) e il comando
+ * di rigenerazione immagini.
+ */
+class ExtendedBorderService
+{
+    /**
+     * Raggio del bordo extended attorno a ogni MapDetail (in tile).
+     */
+    public const EXTENDED_RADIUS = 2;
+
+    /**
+     * Per ogni MapDetail della mappa: aggiunge il bordo extended e rigenera
+     * l'immagine. Idempotente: le righe extended esistenti vengono sostituite.
+     */
+    public function processMap(int $mapId): void
+    {
+        $details = MapDetail::where('map_id', $mapId)->get();
+        if ($details->isEmpty()) {
+            return;
+        }
+        $byCoord = $details->keyBy(fn (MapDetail $d) => $d->i . ':' . $d->j);
+
+        // Cache: tiles di un MapDetail per coordinata, tile extended per tile_id sorgente
+        $tilesCache = [];
+        $extendedCache = [];
+
+        foreach ($details as $detail) {
+            $this->addExtendedBorder($detail, $byCoord, $tilesCache, $extendedCache);
+        }
+    }
+
+    /**
+     * Riclona l'immagine della regione (map_tile/{region_id}/{modified_image})
+     * sul disk map_detail_image, come fa createMapDetail in PlayerCreatedJob.
+     */
+    public function refreshBaseImage(MapDetail $detail): void
+    {
+        $region = $detail->json_region ?? null;
+        $regionId = is_array($region) ? ($region['id'] ?? null) : null;
+        $modifiedImage = is_array($region) ? ($region['modified_image'] ?? null) : null;
+        $regionName = is_array($region) ? ($region['name'] ?? null) : null;
+
+        if (!$regionId || !$modifiedImage) {
+            return;
+        }
+
+        $sourcePath = Storage::disk('map_tile')->path($regionId . '/' . $modifiedImage);
+        if (!is_file($sourcePath)) {
+            return;
+        }
+
+        $ext = pathinfo($modifiedImage, PATHINFO_EXTENSION) ?: 'png';
+        $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) ($regionName ?? 'region_' . $regionId));
+        $filename = $detail->map_id . '/' . $safeName . '.' . $ext;
+        $destPath = Storage::disk('map_detail_image')->path($filename);
+
+        if (!is_dir(dirname($destPath))) {
+            mkdir(dirname($destPath), 0755, true);
+        }
+        copy($sourcePath, $destPath);
+
+        if ($detail->image !== $filename) {
+            $detail->image = $filename;
+            $detail->save();
+        }
+    }
+
+    /**
+     * Aggiunge il bordo extended a un singolo MapDetail e ne rigenera l'immagine.
+     */
+    protected function addExtendedBorder(MapDetail $detail, $byCoord, array &$tilesCache, array &$extendedCache): void
+    {
+        $gridW = (int) $detail->grid_width;
+        $gridH = (int) $detail->grid_height;
+        if ($gridW <= 0 || $gridH <= 0) {
+            return;
+        }
+
+        $i = (int) $detail->i;
+        $j = (int) $detail->j;
+
+        $top = $byCoord->get(($i - 1) . ':' . $j);
+        $bottom = $byCoord->get(($i + 1) . ':' . $j);
+        $left = $byCoord->get($i . ':' . ($j - 1));
+        $right = $byCoord->get($i . ':' . ($j + 1));
+        $topLeft = $byCoord->get(($i - 1) . ':' . ($j - 1));
+        $topRight = $byCoord->get(($i - 1) . ':' . ($j + 1));
+        $bottomLeft = $byCoord->get(($i + 1) . ':' . ($j - 1));
+        $bottomRight = $byCoord->get(($i + 1) . ':' . ($j + 1));
+
+        // tile_id sorgente in una cella del MapDetail vicino (cache per detail)
+        $sourceTileId = function (MapDetail $neighbor, int $ti, int $tj) use (&$tilesCache): ?int {
+            if (!isset($tilesCache[$neighbor->id])) {
+                $tilesCache[$neighbor->id] = MapDetailTile::where('map_detail_id', $neighbor->id)
+                    ->get()
+                    ->keyBy(fn (MapDetailTile $t) => $t->tile_i . ':' . $t->tile_j);
+            }
+            $row = $tilesCache[$neighbor->id]->get($ti . ':' . $tj);
+            $tile = $row ? $row->json_tile : null;
+            return is_array($tile) && isset($tile['id']) ? (int) $tile['id'] : null;
+        };
+
+        $R = self::EXTENDED_RADIUS;
+
+        // Celle extended: [tile_i, tile_j, tile_id sorgente, map_detail_id vicino, i/j sorgente]
+        // I bordi usano la riga/colonna piu' vicina del vicino (anelli r=1..R);
+        // gli angoli sono blocchi R×R: prima il vicino diagonale, poi i laterali.
+        $cells = [];
+
+        // Ritorna la cella extended per un angolo provando i candidati in ordine
+        $cornerCell = function (int $ti, int $tj, array $candidates) use ($sourceTileId): ?array {
+            foreach ($candidates as [$neighbor, $sti, $stj]) {
+                $src = $sourceTileId($neighbor, $sti, $stj);
+                if ($src) {
+                    return [$ti, $tj, $src, $neighbor->id, $sti, $stj];
+                }
+            }
+            return null;
+        };
+
+        if ($top) {
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTi = (int) $top->grid_height - $r;
+                for ($tj = 0; $tj < $gridW; $tj++) {
+                    $src = $sourceTileId($top, $srcTi, $tj);
+                    if ($src) {
+                        $cells[] = [-$r, $tj, $src, $top->id, $srcTi, $tj];
+                    }
+                }
+            }
+        }
+        if ($bottom) {
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTi = $r - 1;
+                for ($tj = 0; $tj < $gridW; $tj++) {
+                    $src = $sourceTileId($bottom, $srcTi, $tj);
+                    if ($src) {
+                        $cells[] = [$gridH - 1 + $r, $tj, $src, $bottom->id, $srcTi, $tj];
+                    }
+                }
+            }
+        }
+        if ($left) {
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTj = (int) $left->grid_width - $r;
+                for ($ti = 0; $ti < $gridH; $ti++) {
+                    $src = $sourceTileId($left, $ti, $srcTj);
+                    if ($src) {
+                        $cells[] = [$ti, -$r, $src, $left->id, $ti, $srcTj];
+                    }
+                }
+            }
+        }
+        if ($right) {
+            for ($r = 1; $r <= $R; $r++) {
+                $srcTj = $r - 1;
+                for ($ti = 0; $ti < $gridH; $ti++) {
+                    $src = $sourceTileId($right, $ti, $srcTj);
+                    if ($src) {
+                        $cells[] = [$ti, $gridW - 1 + $r, $src, $right->id, $ti, $srcTj];
+                    }
+                }
+            }
+        }
+
+        for ($ri = 1; $ri <= $R; $ri++) {
+            for ($rj = 1; $rj <= $R; $rj++) {
+                // topLeft
+                $candidates = [];
+                if ($topLeft) {
+                    $candidates[] = [$topLeft, (int) $topLeft->grid_height - $ri, (int) $topLeft->grid_width - $rj];
+                }
+                if ($top) {
+                    $candidates[] = [$top, (int) $top->grid_height - $ri, 0];
+                }
+                if ($left) {
+                    $candidates[] = [$left, 0, (int) $left->grid_width - $rj];
+                }
+                if ($candidates && ($cell = $cornerCell(-$ri, -$rj, $candidates))) {
+                    $cells[] = $cell;
+                }
+
+                // topRight
+                $candidates = [];
+                if ($topRight) {
+                    $candidates[] = [$topRight, (int) $topRight->grid_height - $ri, $rj - 1];
+                }
+                if ($top) {
+                    $candidates[] = [$top, (int) $top->grid_height - $ri, (int) $top->grid_width - 1];
+                }
+                if ($right) {
+                    $candidates[] = [$right, $ri - 1, $rj - 1];
+                }
+                if ($candidates && ($cell = $cornerCell(-$ri, $gridW - 1 + $rj, $candidates))) {
+                    $cells[] = $cell;
+                }
+
+                // bottomLeft
+                $candidates = [];
+                if ($bottomLeft) {
+                    $candidates[] = [$bottomLeft, $ri - 1, (int) $bottomLeft->grid_width - $rj];
+                }
+                if ($bottom) {
+                    $candidates[] = [$bottom, $ri - 1, 0];
+                }
+                if ($left) {
+                    $candidates[] = [$left, (int) $left->grid_height - $ri, (int) $left->grid_width - $rj];
+                }
+                if ($candidates && ($cell = $cornerCell($gridH - 1 + $ri, -$rj, $candidates))) {
+                    $cells[] = $cell;
+                }
+
+                // bottomRight
+                $candidates = [];
+                if ($bottomRight) {
+                    $candidates[] = [$bottomRight, $ri - 1, $rj - 1];
+                }
+                if ($bottom) {
+                    $candidates[] = [$bottom, $ri - 1, (int) $bottom->grid_width - 1];
+                }
+                if ($right) {
+                    $candidates[] = [$right, (int) $right->grid_height - $ri, $rj - 1];
+                }
+                if ($candidates && ($cell = $cornerCell($gridH - 1 + $ri, $gridW - 1 + $rj, $candidates))) {
+                    $cells[] = $cell;
+                }
+            }
+        }
+
+        // Risolve il tile extended (state=extended, tile_id = tile sorgente)
+        $extendedTiles = [];
+        foreach ($cells as [$ti, $tj, $srcId, $srcDetailId, $srcTi, $srcTj]) {
+            if (!array_key_exists($srcId, $extendedCache)) {
+                $extendedCache[$srcId] = Tile::query()
+                    ->where('tile_id', $srcId)
+                    ->where('state', Tile::STATE_EXTENDED)
+                    ->first();
+            }
+            $ext = $extendedCache[$srcId];
+            if ($ext) {
+                $extendedTiles[] = [$ti, $tj, $ext, $srcDetailId, $srcTi, $srcTj];
+            }
+        }
+
+        if (empty($extendedTiles)) {
+            // Nessun vicino: rigenera comunque l'immagine con default+tile,
+            // cosi' anche i detail senza bordo extended hanno il default layer.
+            $this->regenerateDetailImageWithExtendedBorder($detail, [], false, false, false, false);
+            return;
+        }
+
+        // Sostituisce le righe extended esistenti (idempotente)
+        MapDetailTile::query()
+            ->where('map_detail_id', $detail->id)
+            ->where('type', MapDetailTile::TYPE_EXTENDED)
+            ->delete();
+
+        // Popola map_detail_tile con type=extended
+        $now = now();
+        $rows = [];
+        foreach ($extendedTiles as [$ti, $tj, $ext, $srcDetailId, $srcTi, $srcTj]) {
+            $rows[] = [
+                'map_detail_id' => $detail->id,
+                'type' => MapDetailTile::TYPE_EXTENDED,
+                'tile_i' => $ti,
+                'tile_j' => $tj,
+                'json_tile' => json_encode($ext->toArray()),
+                'json_generator' => null,
+                'json_coordinates' => null,
+                'data' => json_encode([
+                    'i' => $srcTi,
+                    'j' => $srcTj,
+                    'map_detail_id' => $srcDetailId,
+                ]),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        $this->chunkInsert('map_detail_tile', $rows);
+
+        // Rigenera l'immagine: default + tile + tile extended attorno
+        $this->regenerateDetailImageWithExtendedBorder(
+            $detail,
+            $extendedTiles,
+            $top !== null,
+            $bottom !== null,
+            $left !== null,
+            $right !== null
+        );
+    }
+
+    /**
+     * Genera una nuova immagine per il MapDetail: tile default su tutta la
+     * griglia, poi tile normali, poi tile extended attorno al bordo.
+     */
+    protected function regenerateDetailImageWithExtendedBorder(
+        MapDetail $detail,
+        array $extendedTiles,
+        bool $hasTop,
+        bool $hasBottom,
+        bool $hasLeft,
+        bool $hasRight
+    ): void {
+        $tileSize = Helper::TILE_SIZE;
+        $gridW = (int) $detail->grid_width;
+        $gridH = (int) $detail->grid_height;
+
+        $R = self::EXTENDED_RADIUS;
+        $minI = $hasTop ? -$R : 0;
+        $maxI = $hasBottom ? $gridH - 1 + $R : $gridH - 1;
+        $minJ = $hasLeft ? -$R : 0;
+        $maxJ = $hasRight ? $gridW - 1 + $R : $gridW - 1;
+
+        $manager = ImageManager::usingDriver(Driver::class);
+        $canvas = $manager->createImage(($maxJ - $minJ + 1) * $tileSize, ($maxI - $minI + 1) * $tileSize);
+
+        // Layer 1: tile default del climate su TUTTA la griglia (anche extended),
+        // cosi' le aree trasparententi dei tile non restano vuote.
+        $defaultTile = $detail->json_climate['default_tile'] ?? null;
+        $defaultPath = $this->resolveTileImagePath(
+            is_array($defaultTile) ? ($defaultTile['image'] ?? null) : null,
+            is_array($defaultTile) ? ($defaultTile['id'] ?? null) : null
+        );
+        if ($defaultPath) {
+            for ($ti = $minI; $ti <= $maxI; $ti++) {
+                for ($tj = $minJ; $tj <= $maxJ; $tj++) {
+                    $defaultImg = $manager->decode($defaultPath);
+                    $defaultImg->resize($tileSize, $tileSize);
+                    $canvas->insert($defaultImg, ($tj - $minJ) * $tileSize, ($ti - $minI) * $tileSize, 'top-left');
+                }
+            }
+        }
+
+        // Layer 2: tile normali sopra il default
+        $normalTiles = MapDetailTile::query()
+            ->where('map_detail_id', $detail->id)
+            ->where('type', '!=', MapDetailTile::TYPE_EXTENDED)
+            ->get();
+        foreach ($normalTiles as $row) {
+            $tileData = $row->json_tile;
+            if (!is_array($tileData)) {
+                $tileData = json_decode((string) $tileData, true);
+            }
+            if (!is_array($tileData)) {
+                continue;
+            }
+            $imgPath = $this->resolveTileImagePath($tileData['image'] ?? null, $tileData['id'] ?? null);
+            if (!$imgPath) {
+                continue;
+            }
+            $tileImg = $manager->decode($imgPath);
+            $tileImg->resize($tileSize, $tileSize);
+            $canvas->insert($tileImg, ((int) $row->tile_j - $minJ) * $tileSize, ((int) $row->tile_i - $minI) * $tileSize, 'top-left');
+        }
+
+        // Layer 3: tile extended attorno al bordo, sopra il default
+        foreach ($extendedTiles as [$ti, $tj, $ext]) {
+            $imgPath = $this->resolveTileImagePath(
+                $ext->image ?: ('extended_' . ($ext->tile_id ?? $ext->id) . '.png'),
+                null
+            );
+            if (!$imgPath) {
+                continue;
+            }
+            $tileImg = $manager->decode($imgPath);
+            $tileImg->resize($tileSize, $tileSize);
+            $canvas->insert($tileImg, ($tj - $minJ) * $tileSize, ($ti - $minI) * $tileSize, 'top-left');
+        }
+
+        $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) (data_get($detail->json_region, 'name') ?? 'region_' . $detail->id));
+        $filename = $detail->map_id . '/' . $safeName . '_extended.png';
+        $destPath = Storage::disk('map_detail_image')->path($filename);
+
+        if (!is_dir(dirname($destPath))) {
+            mkdir(dirname($destPath), 0755, true);
+        }
+        $canvas->save($destPath);
+        Helper::flattenTransparentPng($destPath);
+
+        $detail->update(['image_extended' => $filename]);
+    }
+
+    /**
+     * Risolve il path assoluto dell'immagine di un tile (disk tile o public/tiles).
+     */
+    protected function resolveTileImagePath(?string $imageName, $tileId): ?string
+    {
+        $name = $imageName ?: ($tileId ? $tileId . '.png' : null);
+        if (!$name) {
+            return null;
+        }
+        if (Storage::disk('tile')->exists($name)) {
+            return Storage::disk('tile')->path($name);
+        }
+        if (Storage::disk('public')->exists('tiles/' . $name)) {
+            return Storage::disk('public')->path('tiles/' . $name);
+        }
+        return null;
+    }
+
+    /**
+     * Inserisce righe in chunk per ridurre il numero di query.
+     */
+    protected function chunkInsert(string $table, array $rows, int $chunkSize = 500): void
+    {
+        foreach (array_chunk($rows, $chunkSize) as $chunk) {
+            DB::table($table)->insert($chunk);
+        }
+    }
+}

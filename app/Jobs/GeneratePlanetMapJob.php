@@ -37,13 +37,8 @@ class GeneratePlanetMapJob implements ShouldQueue
             return;
         }
 
-        // Solo pianeti completati
-        if ((int) $planet->state !== Planet::STATE_COMPLETED) {
-            return;
-        }
-
         $regions = $planet->regions()
-            ->where('state', Region::STATE_COMPLETED)
+            ->whereIn('state', [Region::STATE_GENERATED, Region::STATE_COMPLETED])
             ->whereNotNull('modified_image')
             ->get();
 
@@ -64,6 +59,31 @@ class GeneratePlanetMapJob implements ShouldQueue
 
         $manager = ImageManager::usingDriver(Driver::class);
         $canvas = $manager->createImage($gridW * $regionPixelW, $gridH * $regionPixelH);
+
+        // Layer 1: tile default del climate del pianeta su TUTTA la mappa,
+        // cosi' le aree non coperte dalle regioni non restano vuote.
+        $defaultTile = $planet->climate->defaultTile ?? null;
+        if ($defaultTile) {
+            $tileSizePx = $tileSize;
+            $defaultName = $defaultTile->image ?: ($defaultTile->id . '.png');
+            $defaultPath = null;
+            if (Storage::disk('tile')->exists($defaultName)) {
+                $defaultPath = Storage::disk('tile')->path($defaultName);
+            } elseif (Storage::disk('public')->exists('tiles/' . $defaultName)) {
+                $defaultPath = Storage::disk('public')->path('tiles/' . $defaultName);
+            }
+            if ($defaultPath) {
+                $defaultImg = $manager->decode($defaultPath);
+                $defaultImg->resize($tileSizePx, $tileSizePx);
+                $mapW = $gridW * $regionPixelW;
+                $mapH = $gridH * $regionPixelH;
+                for ($y = 0; $y < $mapH; $y += $tileSizePx) {
+                    for ($x = 0; $x < $mapW; $x += $tileSizePx) {
+                        $canvas->insert($defaultImg, $x, $y, 'top-left');
+                    }
+                }
+            }
+        }
 
         foreach ($regions as $region) {
             $path = Storage::disk('map_tile')->path($region->id . '/' . $region->modified_image);

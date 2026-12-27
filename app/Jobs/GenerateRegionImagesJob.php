@@ -83,6 +83,28 @@ class GenerateRegionImagesJob implements ShouldQueue
         $manager = ImageManager::usingDriver(Driver::class);
         $canvas = $manager->createImage($width * $tileSize, $height * $tileSize);
 
+        // Layer 1: tile default del climate su TUTTA la griglia, cosi' le aree
+        // trasparenti dei tile non restano vuote (stessa regola del map_detail).
+        $defaultTile = $region->climate->defaultTile ?? null;
+        if ($defaultTile) {
+            $defaultName = $defaultTile->image ?: ($defaultTile->id . '.png');
+            $defaultPath = null;
+            if (Storage::disk('tile')->exists($defaultName)) {
+                $defaultPath = Storage::disk('tile')->path($defaultName);
+            } elseif (Storage::disk('public')->exists('tiles/' . $defaultName)) {
+                $defaultPath = Storage::disk('public')->path('tiles/' . $defaultName);
+            }
+            if ($defaultPath) {
+                $defaultImg = $manager->decode($defaultPath);
+                $defaultImg->resize($tileSize, $tileSize);
+                for ($y = 0; $y < $height; $y++) {
+                    for ($x = 0; $x < $width; $x++) {
+                        $canvas->insert($defaultImg, $x * $tileSize, $y * $tileSize, 'top-left');
+                    }
+                }
+            }
+        }
+
         // For each position in map
         for ($y = 0; $y < $height; $y++) {
             for ($x = 0; $x < $width; $x++) {

@@ -922,7 +922,7 @@ class GameController extends Controller
             $imgY = 200;
 
             $mapImg = new Image('pl_map_img');
-            $mapImg->setSrc(Storage::disk('planet_maps')->url($mapFile));
+            $mapImg->setSrc(Storage::disk('planet_maps')->url($mapFile) . '?v=' . filemtime($mapPath));
             $mapImg->setOrigin($imgX, $imgY);
             $mapImg->setSize($imgW, $imgH);
             $viewport->addChild($mapImg);

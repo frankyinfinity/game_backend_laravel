@@ -167,6 +167,14 @@ class GenerateWorldJob implements ShouldQueue
             $planet->update(['state' => Planet::STATE_CREATED]);
         }
 
+        // Mappa unica del pianeta (default layer + regioni): in ritardo per
+        // dare tempo ai job delle immagini regione di completarsi
+        try {
+            GeneratePlanetMapJob::dispatch($planet->fresh())->delay(now()->addMinutes(5));
+        } catch (\Throwable $e) {
+            Log::warning('GenerateWorldJob: accodamento mappa pianeta ' . $planet->id . ' fallito: ' . $e->getMessage());
+        }
+
         Log::info('GenerateWorldJob completato: ' . $created . ' regioni create per pianeta ' . $planet->id);
     }
 }
