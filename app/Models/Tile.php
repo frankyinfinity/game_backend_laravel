@@ -17,6 +17,7 @@ class Tile extends Model
         'type',
         'state',
         'image',
+        'tile_id',
     ];
 
     public static function getStateLabels(): array

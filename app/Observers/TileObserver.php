@@ -101,6 +101,7 @@ class TileObserver
             'type' => $tile->type,
             'state' => Tile::STATE_EXTENDED,
             'image' => $imageName,
+            'tile_id' => $tile->id,
         ]);
     }
 
