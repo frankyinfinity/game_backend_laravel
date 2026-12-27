@@ -8,7 +8,7 @@ class MapDetail extends Model
 {
     protected $table = 'map_detail';
 
-    protected $fillable = ['map_id', 'json_region', 'json_climate', 'image', 'i', 'j', 'grid_width', 'grid_height'];
+    protected $fillable = ['map_id', 'json_region', 'json_climate', 'image', 'image_extended', 'i', 'j', 'grid_width', 'grid_height'];
 
     protected $casts = [
         'i'           => 'integer',
