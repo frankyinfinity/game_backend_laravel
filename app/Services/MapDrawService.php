@@ -147,25 +147,58 @@ class MapDrawService
         $scorePollScript = str_replace('__PLAYER_ID__', (string) $player->id, $scorePollScript);
         $drawItems[] = (new ObjectCode($scorePollScript, 500))->get();
 
-        // Draw background image
-        if ($mapDetail->image) {
+        // Bounds della griglia: dalle righe map_detail_tile reali, cosi' le
+        // celle extended (tile type=extended, coordinate fuori griglia) sono
+        // incluse esattamente come generate, angoli compresi.
+        $minI = 0;
+        $maxI = $mapDetail->grid_height - 1;
+        $minJ = 0;
+        $maxJ = $mapDetail->grid_width - 1;
+        foreach ($detailsByCoord as $detailTileRow) {
+            $ti = (int) $detailTileRow->tile_i;
+            $tj = (int) $detailTileRow->tile_j;
+            $minI = min($minI, $ti);
+            $maxI = max($maxI, $ti);
+            $minJ = min($minJ, $tj);
+            $maxJ = max($maxJ, $tj);
+        }
+
+        // Offset di disegno: la griglia (con bordo extended) parte da
+        // MAP_START_X/Y, cosi' tutto e' visibile dall'inizio.
+        $mapOffsetX = -$minJ * $tileSize;
+        $mapOffsetY = -$minI * $tileSize;
+
+        // Draw background image: usa image_extended (con bordo extended) se presente,
+        // altrimenti l'immagine originale della regione. Posizione e dimensioni
+        // derivano dagli stessi bounds della griglia: sempre allineati.
+        $bgSrc = $mapDetail->image_extended ?: $mapDetail->image;
+        $bgX = $startPixelX + $minJ * $tileSize + $mapOffsetX;
+        $bgY = $pixelY + $minI * $tileSize + $mapOffsetY;
+        $bgW = ($maxJ - $minJ + 1) * $tileSize;
+        $bgH = ($maxI - $minI + 1) * $tileSize;
+
+        if ($bgSrc) {
             $bgImage = new Image('map_background');
-            $bgImage->setSrc('/storage/map_detail_image/' . $mapDetail->image);
-            $bgImage->setOrigin($startPixelX, $pixelY);
-            $bgImage->setSize($mapDetail->grid_width * $tileSize, $mapDetail->grid_height * $tileSize);
+            $bgImage->setSrc('/storage/map_detail_image/' . $bgSrc);
+            $bgImage->setOrigin($bgX, $bgY);
+            $bgImage->setSize($bgW, $bgH);
             $bgImageJson = ScrollGroup::attach($bgImage->buildJson(), Helper::MAP_SCROLL_GROUP_MAIN);
             $objectDraw = new ObjectDraw($bgImageJson, $player->actual_session_id);
             $drawItems[] = $objectDraw->get();
         }
 
-        for ($i = 0; $i < $mapDetail->grid_height; $i++) {
-            for ($j = 0; $j < $mapDetail->grid_width; $j++) {
+        for ($i = $minI; $i <= $maxI; $i++) {
+            for ($j = $minJ; $j <= $maxJ; $j++) {
 
                 // Top-left corner of the tile, read from the stored coordinates
                 $detailTile = $detailsByCoord->get($i . ':' . $j);
+                $inGrid = $i >= 0 && $i < $mapDetail->grid_height && $j >= 0 && $j < $mapDetail->grid_width;
+                if (!$inGrid && $detailTile === null) {
+                    continue;
+                }
                 $topLeft = $detailTile?->json_coordinates['top_left'] ?? null;
-                $pixelX = (int) ($topLeft['x'] ?? $startPixelX + $j * $tileSize);
-                $pixelY = (int) ($topLeft['y'] ?? Helper::MAP_START_Y + $i * $tileSize);
+                $pixelX = (int) ($topLeft['x'] ?? $startPixelX + $j * $tileSize) + $mapOffsetX;
+                $pixelY = (int) ($topLeft['y'] ?? Helper::MAP_START_Y + $i * $tileSize) + $mapOffsetY;
 
                 $tile = $defaultTile;
                 $searchTile = $tilesByCoord[$i . ':' . $j] ?? null;
@@ -283,7 +316,9 @@ class MapDrawService
                 (int) $existingElementPosition->tile_j,
                 $player_id,
                 $player->actual_session_id,
-                $existingElementPosition
+                $existingElementPosition,
+                $mapOffsetX,
+                $mapOffsetY
             );
 
             foreach ($elementDraw->getDrawItems() as $item) {

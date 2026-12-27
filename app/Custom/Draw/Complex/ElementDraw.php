@@ -32,9 +32,11 @@ class ElementDraw
     private $tileJ;
     private $playerId;
     private $sessionId;
+    private int $offsetX;
+    private int $offsetY;
     private array $drawItems = [];
 
-    public function __construct(Element $element, $tileI, $tileJ, $playerId, $sessionId, ?ElementHasPosition $elementHasPosition = null)
+    public function __construct(Element $element, $tileI, $tileJ, $playerId, $sessionId, ?ElementHasPosition $elementHasPosition = null, int $offsetX = 0, int $offsetY = 0)
     {
         $this->element = $element;
         $this->elementHasPosition = $elementHasPosition;
@@ -42,6 +44,8 @@ class ElementDraw
         $this->tileJ = $tileJ;
         $this->playerId = $playerId;
         $this->sessionId = $sessionId;
+        $this->offsetX = $offsetX;
+        $this->offsetY = $offsetY;
         $this->drawItems = [];
         $this->build();
     }
@@ -123,8 +127,8 @@ class ElementDraw
             ]);
         }
 
-        $x = ($this->tileJ * Helper::TILE_SIZE) + Helper::MAP_START_X;
-        $y = ($this->tileI * Helper::TILE_SIZE) + Helper::MAP_START_Y;
+        $x = ($this->tileJ * Helper::TILE_SIZE) + Helper::MAP_START_X + $this->offsetX;
+        $y = ($this->tileI * Helper::TILE_SIZE) + Helper::MAP_START_Y + $this->offsetY;
 
         $image = new Image($uid);
         $image->setSrc($imagePath);

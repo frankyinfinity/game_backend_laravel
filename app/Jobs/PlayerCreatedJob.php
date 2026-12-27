@@ -61,7 +61,7 @@ class PlayerCreatedJob implements ShouldQueue
     /**
      * Raggio del bordo extended attorno a ogni MapDetail (in tile).
      */
-    protected const EXTENDED_RADIUS = 2;
+    public const EXTENDED_RADIUS = 1;
 
     protected $player;
 
