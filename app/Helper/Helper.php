@@ -114,11 +114,32 @@ class Helper
     }
 
     /**
+     * Tile default del climate di un MapDetail, risolto da json_climate.
+     * json_climate contiene default_tile_id (non la relazione), quindi il
+     * tile va caricato dal modello Tile.
+     */
+    public static function getMapDetailDefaultTile(MapDetail $mapDetail): ?array
+    {
+        $defaultTile = $mapDetail->json_climate['default_tile'] ?? null;
+        if (is_array($defaultTile)) {
+            return $defaultTile;
+        }
+
+        $defaultTileId = $mapDetail->json_climate['default_tile_id'] ?? null;
+        if (!$defaultTileId) {
+            return null;
+        }
+
+        $tile = Tile::query()->where('state', Tile::STATE_COMPLETED)->find($defaultTileId);
+        return $tile ? $tile->toArray() : null;
+    }
+
+    /**
      * Mappa di tile solidi per un MapDetail (equivalente MapDetail di getMapSolidTiles).
      */
     public static function getMapSolidTilesMapDetail(\Illuminate\Support\Collection $tiles, MapDetail $mapDetail): array
     {
-        $defaultTile = $mapDetail->json_climate['default_tile'] ?? null;
+        $defaultTile = self::getMapDetailDefaultTile($mapDetail);
         $mapSolidTiles = [];
 
         for ($i = 0; $i < $mapDetail->grid_height; $i++) {

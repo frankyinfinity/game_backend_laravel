@@ -43,7 +43,7 @@ class MapDrawService
         $tileSize = Helper::TILE_SIZE;
 
         $mapDetail = $player->mapDetail;
-        $defaultTile = $mapDetail->json_climate['default_tile'] ?? null;
+        $defaultTile = Helper::getMapDetailDefaultTile($mapDetail);
 
         $tiles = Helper::getMapDetailTiles($mapDetail);
         $tilesByCoord = [];

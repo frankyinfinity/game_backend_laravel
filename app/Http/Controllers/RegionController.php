@@ -199,6 +199,16 @@ class RegionController extends Controller
             $planet->update(['state' => Planet::STATE_CREATED]);
         }
 
+        // Mappa unica del pianeta (default layer + regioni): in ritardo per
+        // dare tempo ai job delle immagini regione di completarsi
+        if ($created > 0) {
+            try {
+                \App\Jobs\GeneratePlanetMapJob::dispatch($planet->fresh())->delay(now()->addMinutes(5));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('storeAll: accodamento mappa pianeta ' . $planet->id . ' fallito: ' . $e->getMessage());
+            }
+        }
+
         return response()->json(['success' => true, 'created' => $created]);
     }
 

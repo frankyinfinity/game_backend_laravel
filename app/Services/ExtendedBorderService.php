@@ -334,10 +334,11 @@ class ExtendedBorderService
 
         // Layer 1: tile default del climate su TUTTA la griglia (anche extended),
         // cosi' le aree trasparententi dei tile non restano vuote.
-        $defaultTile = $detail->json_climate['default_tile'] ?? null;
+        // json_climate contiene default_tile_id (non la relazione default_tile)
+        $defaultTile = Helper::getMapDetailDefaultTile($detail);
         $defaultPath = $this->resolveTileImagePath(
-            is_array($defaultTile) ? ($defaultTile['image'] ?? null) : null,
-            is_array($defaultTile) ? ($defaultTile['id'] ?? null) : null
+            $defaultTile['image'] ?? null,
+            $defaultTile['id'] ?? null
         );
         if ($defaultPath) {
             for ($ti = $minI; $ti <= $maxI; $ti++) {
