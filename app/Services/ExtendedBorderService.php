@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Helper\Helper;
+use App\Models\Map;
 use App\Models\MapDetail;
 use App\Models\MapDetailTile;
 use App\Models\Tile;
@@ -38,12 +39,19 @@ class ExtendedBorderService
         }
         $byCoord = $details->keyBy(fn (MapDetail $d) => $d->i . ':' . $d->j);
 
+        // Raggio extended dalla mappa (fallback: costante)
+        $map = Map::find($mapId);
+        $radius = (int) ($map->extended_radius ?? self::EXTENDED_RADIUS);
+        if ($radius < 0) {
+            $radius = 0;
+        }
+
         // Cache: tiles di un MapDetail per coordinata, tile extended per tile_id sorgente
         $tilesCache = [];
         $extendedCache = [];
 
         foreach ($details as $detail) {
-            $this->addExtendedBorder($detail, $byCoord, $tilesCache, $extendedCache);
+            $this->addExtendedBorder($detail, $byCoord, $tilesCache, $extendedCache, $radius);
         }
     }
 
@@ -86,7 +94,7 @@ class ExtendedBorderService
     /**
      * Aggiunge il bordo extended a un singolo MapDetail e ne rigenera l'immagine.
      */
-    protected function addExtendedBorder(MapDetail $detail, $byCoord, array &$tilesCache, array &$extendedCache): void
+    protected function addExtendedBorder(MapDetail $detail, $byCoord, array &$tilesCache, array &$extendedCache, int $radius): void
     {
         $gridW = (int) $detail->grid_width;
         $gridH = (int) $detail->grid_height;
@@ -118,7 +126,7 @@ class ExtendedBorderService
             return is_array($tile) && isset($tile['id']) ? (int) $tile['id'] : null;
         };
 
-        $R = self::EXTENDED_RADIUS;
+        $R = $radius;
 
         // Celle extended: [tile_i, tile_j, tile_id sorgente, map_detail_id vicino, i/j sorgente]
         // I bordi usano la riga/colonna piu' vicina del vicino (anelli r=1..R);
@@ -263,7 +271,7 @@ class ExtendedBorderService
         if (empty($extendedTiles)) {
             // Nessun vicino: rigenera comunque l'immagine con default+tile,
             // cosi' anche i detail senza bordo extended hanno il default layer.
-            $this->regenerateDetailImageWithExtendedBorder($detail, [], false, false, false, false);
+            $this->regenerateDetailImageWithExtendedBorder($detail, [], false, false, false, false, $radius);
             return;
         }
 
@@ -303,7 +311,8 @@ class ExtendedBorderService
             $top !== null,
             $bottom !== null,
             $left !== null,
-            $right !== null
+            $right !== null,
+            $radius
         );
     }
 
@@ -317,13 +326,14 @@ class ExtendedBorderService
         bool $hasTop,
         bool $hasBottom,
         bool $hasLeft,
-        bool $hasRight
+        bool $hasRight,
+        int $radius
     ): void {
         $tileSize = Helper::TILE_SIZE;
         $gridW = (int) $detail->grid_width;
         $gridH = (int) $detail->grid_height;
 
-        $R = self::EXTENDED_RADIUS;
+        $R = $radius;
         $minI = $hasTop ? -$R : 0;
         $maxI = $hasBottom ? $gridH - 1 + $R : $gridH - 1;
         $minJ = $hasLeft ? -$R : 0;

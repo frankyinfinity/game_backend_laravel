@@ -175,6 +175,7 @@ class PlayerCreatedJob implements ShouldQueue
         $map->player_id = (int) $player->id;
         $map->grid_width = (int) ($planet->planet_region_width ?? 0);
         $map->grid_height = (int) ($planet->planet_region_height ?? 0);
+        $map->extended_radius = self::EXTENDED_RADIUS;
         $map->json_star = $star ? $star->toArray() : null;
         $map->json_planet = $planet->toArray();
         $map->image = '';
