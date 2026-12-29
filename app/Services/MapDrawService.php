@@ -64,35 +64,56 @@ class MapDrawService
             ->get()
             ->keyBy(fn (MapDetailTile $detail) => $detail->tile_i . ':' . $detail->tile_j);
 
-        // Popola json_coordinates (una sola volta) per i tile che non ce l'hanno:
-        // coordinate pixel del tile (top_left / top_right / bottom_left / bottom_right / center)
+        // Bounds di TUTTE le celle (incluse le extended, che hanno coordinate
+        // negative o oltre la griglia): servono sia per le coordinate dei tile
+        // sia per il disegno (offset, background, loop).
+        $minI = 0;
+        $maxI = $mapDetail->grid_height - 1;
+        $minJ = 0;
+        $maxJ = $mapDetail->grid_width - 1;
+        foreach ($detailsByCoord as $detailTileRow) {
+            $ti = (int) $detailTileRow->tile_i;
+            $tj = (int) $detailTileRow->tile_j;
+            $minI = min($minI, $ti);
+            $maxI = max($maxI, $ti);
+            $minJ = min($minJ, $tj);
+            $maxJ = max($maxJ, $tj);
+        }
+
+        // Popola json_coordinates per i tile: coordinate pixel ASSOLUTE del
+        // tile (top_left / top_right / bottom_left / bottom_right / center),
+        // gia' comprensive dell'offset del bordo extended: la cella (0,0) NON
+        // e' piu' in MAP_START_X/Y ma in MAP_START + (-minJ, -minI) tile.
+        // Vengono ricalcolate ad ogni disegno cosi' i dati esistenti vengono
+        // allineati anche se sono stati salvati prima del bordo extended.
         $coordTileSize = Helper::TILE_SIZE;
         $coordUpdates = [];
         foreach ($detailsByCoord as $detail) {
-            if (!empty($detail->json_coordinates)) {
-                continue;
-            }
             $ti = (int) $detail->tile_i;
             $tj = (int) $detail->tile_j;
-            $x = Helper::MAP_START_X + $tj * $coordTileSize;
-            $y = Helper::MAP_START_Y + $ti * $coordTileSize;
-            $coordUpdates[$detail->id] = [
+            $x = Helper::MAP_START_X + ($tj - $minJ) * $coordTileSize;
+            $y = Helper::MAP_START_Y + ($ti - $minI) * $coordTileSize;
+            $coords = [
                 'center'       => ['x' => $x + $coordTileSize / 2, 'y' => $y + $coordTileSize / 2],
                 'top_left'     => ['x' => $x, 'y' => $y],
                 'top_right'    => ['x' => $x + $coordTileSize, 'y' => $y],
                 'bottom_left'  => ['x' => $x, 'y' => $y + $coordTileSize],
                 'bottom_right' => ['x' => $x + $coordTileSize, 'y' => $y + $coordTileSize],
             ];
+            if ($detail->json_coordinates != $coords) {
+                $coordUpdates[$detail->id] = $coords;
+            }
         }
         if (!empty($coordUpdates)) {
             foreach ($coordUpdates as $detailId => $coords) {
                 MapDetailTile::query()->where('id', $detailId)->update(['json_coordinates' => json_encode($coords)]);
             }
-            // Ricarica per usare le coordinate appena salvate nel disegno sotto
-            $detailsByCoord = MapDetailTile::query()
-                ->where('map_detail_id', $mapDetail->id)
-                ->get()
-                ->keyBy(fn (MapDetailTile $detail) => $detail->tile_i . ':' . $detail->tile_j);
+            // Aggiorna i modelli in memoria per usare le coordinate appena salvate
+            foreach ($detailsByCoord as $detail) {
+                if (isset($coordUpdates[$detail->id])) {
+                    $detail->json_coordinates = $coordUpdates[$detail->id];
+                }
+            }
         }
 
         $entities = Entity::query()
@@ -147,22 +168,6 @@ class MapDrawService
         $scorePollScript = str_replace('__PLAYER_ID__', (string) $player->id, $scorePollScript);
         $drawItems[] = (new ObjectCode($scorePollScript, 500))->get();
 
-        // Bounds della griglia: dalle righe map_detail_tile reali, cosi' le
-        // celle extended (tile type=extended, coordinate fuori griglia) sono
-        // incluse esattamente come generate, angoli compresi.
-        $minI = 0;
-        $maxI = $mapDetail->grid_height - 1;
-        $minJ = 0;
-        $maxJ = $mapDetail->grid_width - 1;
-        foreach ($detailsByCoord as $detailTileRow) {
-            $ti = (int) $detailTileRow->tile_i;
-            $tj = (int) $detailTileRow->tile_j;
-            $minI = min($minI, $ti);
-            $maxI = max($maxI, $ti);
-            $minJ = min($minJ, $tj);
-            $maxJ = max($maxJ, $tj);
-        }
-
         // Offset di disegno: la griglia (con bordo extended) parte da
         // MAP_START_X/Y, cosi' tutto e' visibile dall'inizio.
         $mapOffsetX = -$minJ * $tileSize;
@@ -196,9 +201,11 @@ class MapDrawService
                 if (!$inGrid && $detailTile === null) {
                     continue;
                 }
+                // Le coordinate salvate sono gia' assolute (comprensive
+                // dell'offset extended): non serve piu' mapOffsetX/Y.
                 $topLeft = $detailTile?->json_coordinates['top_left'] ?? null;
-                $pixelX = (int) ($topLeft['x'] ?? $startPixelX + $j * $tileSize) + $mapOffsetX;
-                $pixelY = (int) ($topLeft['y'] ?? Helper::MAP_START_Y + $i * $tileSize) + $mapOffsetY;
+                $pixelX = (int) ($topLeft['x'] ?? $startPixelX + ($j - $minJ) * $tileSize);
+                $pixelY = (int) ($topLeft['y'] ?? Helper::MAP_START_Y + ($i - $minI) * $tileSize);
 
                 $tile = $defaultTile;
                 $searchTile = $tilesByCoord[$i . ':' . $j] ?? null;

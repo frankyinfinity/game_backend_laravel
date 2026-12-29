@@ -295,7 +295,7 @@ class ExtendedBorderService
         if (empty($extendedTiles)) {
             // Nessun vicino: rigenera comunque l'immagine con default+tile,
             // cosi' anche i detail senza bordo extended hanno il default layer.
-            $this->regenerateDetailImageWithExtendedBorder($detail, [], false, false, false, false, $radius);
+            $this->regenerateDetailImageWithExtendedBorder($detail, [], $radius);
             return;
         }
 
@@ -329,15 +329,7 @@ class ExtendedBorderService
         $this->chunkInsert('map_detail_tile', $rows);
 
         // Rigenera l'immagine: default + tile + tile extended attorno
-        $this->regenerateDetailImageWithExtendedBorder(
-            $detail,
-            $extendedTiles,
-            $top !== null,
-            $bottom !== null,
-            $left !== null,
-            $right !== null,
-            $radius
-        );
+        $this->regenerateDetailImageWithExtendedBorder($detail, $extendedTiles, $radius);
     }
 
     /**
@@ -347,21 +339,26 @@ class ExtendedBorderService
     protected function regenerateDetailImageWithExtendedBorder(
         MapDetail $detail,
         array $extendedTiles,
-        bool $hasTop,
-        bool $hasBottom,
-        bool $hasLeft,
-        bool $hasRight,
         int $radius
     ): void {
         $tileSize = Helper::TILE_SIZE;
         $gridW = (int) $detail->grid_width;
         $gridH = (int) $detail->grid_height;
 
-        $R = $radius;
-        $minI = $hasTop ? -$R : 0;
-        $maxI = $hasBottom ? $gridH - 1 + $R : $gridH - 1;
-        $minJ = $hasLeft ? -$R : 0;
-        $maxJ = $hasRight ? $gridW - 1 + $R : $gridW - 1;
+        // Bounds dell'immagine derivati dalle CELLE EXTENDED REALI (stesse
+        // righe map_detail_tile type=extended): l'immagine e' sempre allineata
+        // alla griglia disegnata, anche se mancano tile extended su qualche
+        // lato o angolo.
+        $minI = 0;
+        $maxI = $gridH - 1;
+        $minJ = 0;
+        $maxJ = $gridW - 1;
+        foreach ($extendedTiles as [$ti, $tj]) {
+            $minI = min($minI, $ti);
+            $maxI = max($maxI, $ti);
+            $minJ = min($minJ, $tj);
+            $maxJ = max($maxJ, $tj);
+        }
 
         $manager = ImageManager::usingDriver(Driver::class);
         $canvas = $manager->createImage(($maxJ - $minJ + 1) * $tileSize, ($maxI - $minI + 1) * $tileSize);

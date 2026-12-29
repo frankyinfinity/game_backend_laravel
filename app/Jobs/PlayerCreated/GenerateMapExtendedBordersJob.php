@@ -57,6 +57,9 @@ class GenerateMapExtendedBordersJob implements ShouldQueue
         // dispatchera' InitializePlayerProfileJob
         Cache::put(GenerateMapDetailExtendedBorderJob::pendingKey($mapId), count($detailIds), 3600);
 
+        // Dispatch di tutti i job: il limite di concorrenza (4 alla volta)
+        // e' gestito da GenerateMapDetailExtendedBorderJob con un semaforo
+        // in cache, cosi' i MapDetail partono appena si libera uno slot.
         foreach ($detailIds as $detailId) {
             GenerateMapDetailExtendedBorderJob::dispatch(
                 $this->player,

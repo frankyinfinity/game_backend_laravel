@@ -665,7 +665,7 @@ class DockerContainerService
      *
      * @param string[] $imageNames
      */
-    private function ensureImagesExist(array $imageNames): void
+    public function ensureImagesExist(array $imageNames): void
     {
         $toCheck = array_filter($imageNames, fn($n) => !isset($this->verifiedImages[$n]));
         if (empty($toCheck)) {

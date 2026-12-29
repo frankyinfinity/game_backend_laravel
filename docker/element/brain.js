@@ -1378,9 +1378,11 @@ function getTileCenter(i, j, tileCoordinates) {
         return { x: center.x, y: center.y, fromCoordinates: true };
     }
 
+    // Fallback: griglia assoluta (le coordinate salvate includono gia'
+    // l'offset extended, quindi la griglia teorica lo applica allo stesso modo)
     return {
-        x: MAP_START_X + (j * TILE_SIZE) + (TILE_SIZE / 2),
-        y: MAP_START_Y + (i * TILE_SIZE) + (TILE_SIZE / 2),
+        x: MAP_START_X + ((j - off.j) * TILE_SIZE) + (TILE_SIZE / 2),
+        y: MAP_START_Y + ((i - off.i) * TILE_SIZE) + (TILE_SIZE / 2),
         fromCoordinates: false,
     };
 }

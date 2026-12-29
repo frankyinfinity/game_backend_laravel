@@ -97,20 +97,22 @@ if defined NGINX_RUNNING (
 REM --- 3) Servizi Laravel fuori dal pool FastCGI ---
 set REVERB_RUNNING=
 for /f %%i in ('powershell -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'php.exe' -and $_.CommandLine -match 'reverb:start' }).Count" 2^>nul') do if %%i gtr 0 set REVERB_RUNNING=1
-set QUEUE_RUNNING=
-for /f %%i in ('powershell -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'php.exe' -and $_.CommandLine -match 'queue:listen' }).Count" 2^>nul') do if %%i gtr 0 set QUEUE_RUNNING=1
+set QUEUE_COUNT=0
+for /f %%i in ('powershell -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'php.exe' -and $_.CommandLine -match 'queue:listen' }).Count" 2^>nul') do set QUEUE_COUNT=%%i
 if defined REVERB_RUNNING (
     echo [3/5] Reverb gia' attivo, skip
 ) else (
     start /b "reverb" /min cmd /c "cd /d %BACKEND_ROOT% && php artisan reverb:start"
     echo [3/5] Reverb avviato sulla 8081
 )
-if defined QUEUE_RUNNING (
-    echo [3/5] Queue worker gia' attivo, skip
-) else (
-    start /b "queue" /min cmd /c "cd /d %BACKEND_ROOT% && php artisan queue:listen --timeout=300"
-    echo [3/5] Queue worker avviato
-)
+REM Avvia worker fino a 4 in totale (i job player-created girano in parallelo)
+:queue_loop
+if %QUEUE_COUNT% geq 4 goto queue_done
+start /b "queue%QUEUE_COUNT%" /min cmd /c "cd /d %BACKEND_ROOT% && php artisan queue:listen --timeout=300"
+set /a QUEUE_COUNT+=1
+goto queue_loop
+:queue_done
+echo [3/5] Queue worker: %QUEUE_COUNT% attivi (max 4)
 echo [3/5] Reverb ^| queue worker: verificati/avviati
 
 REM --- 4) Server statico/CORS 8086 (usato da STATIC_URL per immagini/tile) ---
