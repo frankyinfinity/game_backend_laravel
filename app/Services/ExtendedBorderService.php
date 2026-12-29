@@ -56,6 +56,30 @@ class ExtendedBorderService
     }
 
     /**
+     * Elabora un singolo MapDetail: aggiunge il bordo extended e rigenera
+     * l'immagine. Idempotente: le righe extended esistenti vengono sostituite.
+     */
+    public function processDetail(MapDetail $detail, int $mapId): void
+    {
+        $details = MapDetail::where('map_id', $mapId)->get();
+        if ($details->isEmpty()) {
+            return;
+        }
+        $byCoord = $details->keyBy(fn (MapDetail $d) => $d->i . ':' . $d->j);
+
+        $map = Map::find($mapId);
+        $radius = (int) ($map->extended_radius ?? self::EXTENDED_RADIUS);
+        if ($radius < 0) {
+            $radius = 0;
+        }
+
+        $tilesCache = [];
+        $extendedCache = [];
+
+        $this->addExtendedBorder($detail, $byCoord, $tilesCache, $extendedCache, $radius);
+    }
+
+    /**
      * Riclona l'immagine della regione (map_tile/{region_id}/{modified_image})
      * sul disk map_detail_image, come fa createMapDetail in PlayerCreatedJob.
      */

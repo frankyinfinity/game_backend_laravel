@@ -2,26 +2,25 @@
 
 namespace App\Jobs\PlayerCreated;
 
-use App\Jobs\PlayerCreated\InitializePlayerProfileJob;
 use App\Models\MapDetail;
 use App\Models\Player;
-use App\Services\ExtendedBorderService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 
 /**
- * Genera il bordo di tile extended attorno a ogni MapDetail della mappa
- * del player, in base alle regioni adiacenti.
- * In coda al termine dispatcha InitializePlayerJob.
+ * Dispatcha un GenerateMapDetailExtendedBorderJob per ogni MapDetail della
+ * mappa del player. Il contatore in cache permette all'ultimo job completato
+ * di dispatchare InitializePlayerProfileJob.
  */
 class GenerateMapExtendedBordersJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public $timeout = 300; // 5 minutes
+    public $timeout = 120;
 
     protected $player;
 
@@ -41,10 +40,30 @@ class GenerateMapExtendedBordersJob implements ShouldQueue
         ini_set('memory_limit', '-1');
 
         $mapDetail = MapDetail::find($this->mapDetailId);
-        if ($mapDetail) {
-            app(ExtendedBorderService::class)->processMap((int) $mapDetail->map_id);
+        if (!$mapDetail) {
+            InitializePlayerProfileJob::dispatch($this->player, $this->registrationData, null);
+            return;
         }
 
-        InitializePlayerProfileJob::dispatch($this->player, $this->registrationData, $this->mapDetailId);
+        $mapId = (int) $mapDetail->map_id;
+        $detailIds = MapDetail::where('map_id', $mapId)->pluck('id')->all();
+
+        if (empty($detailIds)) {
+            InitializePlayerProfileJob::dispatch($this->player, $this->registrationData, $this->mapDetailId);
+            return;
+        }
+
+        // Contatore dei MapDetail da elaborare: l'ultimo job completato
+        // dispatchera' InitializePlayerProfileJob
+        Cache::put(GenerateMapDetailExtendedBorderJob::pendingKey($mapId), count($detailIds), 3600);
+
+        foreach ($detailIds as $detailId) {
+            GenerateMapDetailExtendedBorderJob::dispatch(
+                $this->player,
+                $this->registrationData,
+                (int) $detailId,
+                $mapId
+            );
+        }
     }
 }

@@ -62,10 +62,10 @@ class InitializePlayerProfileJob implements ShouldQueue
             'map_detail_id' => $mapDetailId,
         ]);
 
-        // Create Player Scores
+        // Create Player Scores (idempotente per retry del job)
         $scores = Score::all();
         foreach ($scores as $score) {
-            PlayerHasScore::query()->create([
+            PlayerHasScore::query()->firstOrCreate([
                 'player_id' => $player->id,
                 'score_id' => $score->id,
             ]);
@@ -73,10 +73,14 @@ class InitializePlayerProfileJob implements ShouldQueue
 
         // Create Specie (LUCA) per il player: verrà usata da EntityCreationService
         // per creare l'entity con tutte le sue tabelle (in CreateEntityTablesJob)
-        Specie::query()->create([
-            'player_id' => $player->id,
-            'name' => $data['name_specie'],
-            'luca' => true,
-        ]);
+        Specie::query()->firstOrCreate(
+            [
+                'player_id' => $player->id,
+                'luca' => true,
+            ],
+            [
+                'name' => $data['name_specie'] ?? $player->user?->name ?? 'LUCA',
+            ]
+        );
     }
 }

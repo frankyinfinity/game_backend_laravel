@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Jobs\PlayerCreated;
+
+use App\Jobs\PlayerCreated\InitializePlayerProfileJob;
+use App\Models\MapDetail;
+use App\Models\Player;
+use App\Services\ExtendedBorderService;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Genera il bordo extended di un singolo MapDetail della mappa del player.
+ * Quando tutti i MapDetail della mappa sono stati elaborati, dispatcha
+ * InitializePlayerProfileJob per continuare la catena di registrazione.
+ */
+class GenerateMapDetailExtendedBorderJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public $timeout = 300; // 5 minutes
+
+    /**
+     * Chiave cache con il numero di MapDetail ancora da elaborare per mappa.
+     */
+    public static function pendingKey(int $mapId): string
+    {
+        return 'player_created_extended_borders_pending_' . $mapId;
+    }
+
+    protected $player;
+
+    protected $registrationData;
+
+    protected $mapDetailId;
+
+    protected $mapId;
+
+    public function __construct(Player $player, ?array $registrationData, int $mapDetailId, int $mapId)
+    {
+        $this->player = $player;
+        $this->registrationData = $registrationData;
+        $this->mapDetailId = $mapDetailId;
+        $this->mapId = $mapId;
+    }
+
+    public function handle(): void
+    {
+        ini_set('memory_limit', '-1');
+
+        $mapDetail = MapDetail::find($this->mapDetailId);
+        if ($mapDetail) {
+            app(ExtendedBorderService::class)->processDetail($mapDetail, $this->mapId);
+        }
+
+        // Decrementa il contatore dei MapDetail pendenti; quando arriva a zero
+        // tutti i bordi extended sono pronti e si continua la catena
+        $remaining = Cache::decrement(self::pendingKey($this->mapId));
+        if ($remaining !== null && $remaining <= 0) {
+            Cache::forget(self::pendingKey($this->mapId));
+            InitializePlayerProfileJob::dispatch($this->player, $this->registrationData, $this->mapDetailId);
+        }
+    }
+}
