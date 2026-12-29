@@ -19,6 +19,8 @@ let latestTilesByBirthRegion = null;
 let latestBirthRegionDetails = null;
 let tileWalkable = null;
 let tileCoordinates = null;
+let tileWalkableOffset = { i: 0, j: 0 };
+let tileCoordinatesOffset = { i: 0, j: 0 };
 
 function findTileInCache(tileI, tileJ) {
   if (!latestTilesByBirthRegion || !Array.isArray(latestTilesByBirthRegion.tiles)) {
@@ -73,6 +75,7 @@ function handleWebSocketCommand(data, ws) {
       request_id: requestId,
       command: 'get_tile_walkable',
       tile_walkable: tileWalkable,
+      offset: tileWalkableOffset,
       dimensions: tileWalkable ? { rows: tileWalkable.length, cols: tileWalkable[0].length } : null,
     }));
     return;
@@ -88,6 +91,7 @@ function handleWebSocketCommand(data, ws) {
       command: 'get_tile_coordinates',
       map_detail_id: mapDetailId,
       tile_coordinates: tileCoordinates,
+      offset: tileCoordinatesOffset,
       dimensions: tileCoordinates && tileCoordinates.length
         ? { rows: tileCoordinates.length, cols: tileCoordinates[0]?.length || 0 }
         : null,
@@ -417,7 +421,8 @@ function fetchTileWalkableUntilAvailable() {
 
       if (walkable && walkable.length > 0) {
         tileWalkable = walkable;
-        console.log(`[Map] getTileWalkable: OK ${walkable.length}x${walkable[0].length}`);
+        tileWalkableOffset = response.offset || { i: 0, j: 0 };
+        console.log(`[Map] getTileWalkable: OK ${walkable.length}x${walkable[0].length} offset=${tileWalkableOffset.i},${tileWalkableOffset.j}`);
         return;
       }
 
@@ -439,6 +444,7 @@ function fetchTileCoordinatesUntilAvailable() {
 
       if (coordinates && coordinates.length > 0) {
         tileCoordinates = coordinates;
+        tileCoordinatesOffset = response.offset || { i: 0, j: 0 };
         return;
       }
 

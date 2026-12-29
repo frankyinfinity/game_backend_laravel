@@ -1449,33 +1449,49 @@ class GameController extends Controller
 
         $tiles = Helper::getMapDetailTiles($mapDetail)->values()->toArray();
 
-        // Find map dimensions
-        $maxI = 0;
-        $maxJ = 0;
+        // Bounds di TUTTE le celle (incluse le extended, che hanno coordinate
+        // negative o oltre la griglia): la matrice usa un offset cosi' ogni
+        // cella ha un indice valido e coerente con tile_coordinates.
+        $minI = PHP_INT_MAX;
+        $maxI = PHP_INT_MIN;
+        $minJ = PHP_INT_MAX;
+        $maxJ = PHP_INT_MIN;
         foreach ($tiles as $tileData) {
-            if ($tileData['i'] > $maxI) $maxI = $tileData['i'];
-            if ($tileData['j'] > $maxJ) $maxJ = $tileData['j'];
+            $i = (int) $tileData['i'];
+            $j = (int) $tileData['j'];
+            $minI = min($minI, $i);
+            $maxI = max($maxI, $i);
+            $minJ = min($minJ, $j);
+            $maxJ = max($maxJ, $j);
         }
 
+        $rows = $maxI - $minI + 1;
+        $cols = $maxJ - $minJ + 1;
+
         // Create 2D array filled with 0 (not walkable by default)
-        $tileWalkable = array_fill(0, $maxI + 1, array_fill(0, $maxJ + 1, 0));
+        $tileWalkable = array_fill(0, $rows, array_fill(0, $cols, 0));
 
         // Set walkable based on tile type: 1 = liquid (walkable), 0 = solid (not walkable)
         foreach ($tiles as $tileData) {
             $i = (int) $tileData['i'];
             $j = (int) $tileData['j'];
+            // Le celle extended (bordo) non sono percorribili
+            if (($tileData['type'] ?? null) === MapDetailTile::TYPE_EXTENDED) {
+                continue;
+            }
             $tileType = $tileData['tile']['type'] ?? null;
             // TYPE_LIQUID = 1 (walkable), TYPE_SOLID = 0 (not walkable)
-            $tileWalkable[$i][$j] = ($tileType == FamilyTile::TYPE_LIQUID) ? 1 : 0;
+            $tileWalkable[$i - $minI][$j - $minJ] = ($tileType == FamilyTile::TYPE_LIQUID) ? 1 : 0;
         }
 
         return response()->json([
             'success' => true,
             'map_detail_id' => $mapDetailId,
             'tile_walkable' => $tileWalkable,
+            'offset' => ['i' => $minI, 'j' => $minJ],
             'dimensions' => [
-                'rows' => $maxI + 1,
-                'cols' => $maxJ + 1,
+                'rows' => $rows,
+                'cols' => $cols,
             ],
         ]);
     }
@@ -1501,9 +1517,12 @@ class GameController extends Controller
 
         // Le coordinate (pixel) di ogni tile sono salvate su MapDetailTile
         // (json_coordinates: center / top_left / top_right / bottom_left / bottom_right)
-        $coordinatesByTile = [];
-        $maxI = -1;
-        $maxJ = -1;
+        // Incluse le celle extended: la matrice usa un offset (minI/minJ) cosi'
+        // anche le coordinate negative hanno un indice valido.
+        $minI = PHP_INT_MAX;
+        $maxI = PHP_INT_MIN;
+        $minJ = PHP_INT_MAX;
+        $maxJ = PHP_INT_MIN;
         $details = MapDetailTile::query()
             ->where('map_detail_id', $mapDetailId)
             ->get();
@@ -1511,40 +1530,38 @@ class GameController extends Controller
         foreach ($details as $detail) {
             $i = (int) $detail->tile_i;
             $j = (int) $detail->tile_j;
-            if ($i < 0 || $j < 0) {
-                continue;
-            }
-
-            $coordinatesByTile[$i][$j] = $detail->json_coordinates;
-
-            if ($i > $maxI) $maxI = $i;
-            if ($j > $maxJ) $maxJ = $j;
+            $minI = min($minI, $i);
+            $maxI = max($maxI, $i);
+            $minJ = min($minJ, $j);
+            $maxJ = max($maxJ, $j);
         }
 
-        // Stessa forma dell'array tile_walkable: matrice [i][j] dove ogni cella
-        // contiene le coordinate del tile, oppure null se non disponibili
-        $tileCoordinates = [];
+        $rows = $maxI - $minI + 1;
+        $cols = $maxJ - $minJ + 1;
+
+        // Stessa forma dell'array tile_walkable: matrice [i][j] (con offset)
+        // dove ogni cella contiene le coordinate del tile, oppure null
+        $tileCoordinates = array_fill(0, $rows, array_fill(0, $cols, null));
         $count = 0;
-        for ($i = 0; $i <= $maxI; $i++) {
-            $row = [];
-            for ($j = 0; $j <= $maxJ; $j++) {
-                $coordinates = $coordinatesByTile[$i][$j] ?? null;
-                if ($coordinates !== null) {
-                    $count++;
-                }
-                $row[] = $coordinates;
+        foreach ($details as $detail) {
+            $i = (int) $detail->tile_i;
+            $j = (int) $detail->tile_j;
+            $coordinates = $detail->json_coordinates;
+            if ($coordinates !== null) {
+                $count++;
             }
-            $tileCoordinates[] = $row;
+            $tileCoordinates[$i - $minI][$j - $minJ] = $coordinates;
         }
 
         return response()->json([
             'success' => true,
             'map_detail_id' => $mapDetailId,
             'tile_coordinates' => $tileCoordinates,
+            'offset' => ['i' => $minI, 'j' => $minJ],
             'count' => $count,
             'dimensions' => [
-                'rows' => $maxI + 1,
-                'cols' => $maxJ + 1,
+                'rows' => $rows,
+                'cols' => $cols,
             ],
         ]);
     }

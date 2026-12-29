@@ -87,6 +87,7 @@ class Helper
                 return [
                     'i' => $t->tile_i,
                     'j' => $t->tile_j,
+                    'type' => $t->type,
                     'tile' => $t->json_tile,
                 ];
             })

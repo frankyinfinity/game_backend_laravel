@@ -73,6 +73,7 @@ class CalculateChimicalElementJob implements ShouldQueue
 
         $detailsWithGenerators = MapDetailTile::query()
             ->where('map_detail_id', $mapDetailId)
+            ->where('type', MapDetailTile::TYPE_NORMAL)
             ->whereNotNull('json_generator')
             ->get();
 
@@ -120,7 +121,8 @@ class CalculateChimicalElementJob implements ShouldQueue
         foreach ($complexElements as $complexElement) {
             $tilesWithElements = MapDetailTileElement::query()
                 ->whereHas('mapDetailTile', function ($q) use ($mapDetail) {
-                    $q->where('map_detail_id', $mapDetail->id);
+                    $q->where('map_detail_id', $mapDetail->id)
+                        ->where('type', MapDetailTile::TYPE_NORMAL);
                 })
                 ->where(function ($q) {
                     $q->whereNotNull('json_chimical_element_id')
@@ -280,6 +282,7 @@ class CalculateChimicalElementJob implements ShouldQueue
 
         $centerDetail = MapDetailTile::query()
             ->where('map_detail_id', $mapDetail->id)
+            ->where('type', MapDetailTile::TYPE_NORMAL)
             ->where('tile_i', $centerI)
             ->where('tile_j', $centerJ)
             ->first();
@@ -304,6 +307,7 @@ class CalculateChimicalElementJob implements ShouldQueue
 
                     $detail = MapDetailTile::query()
                         ->where('map_detail_id', $mapDetail->id)
+                        ->where('type', MapDetailTile::TYPE_NORMAL)
                         ->where('tile_i', $ni)
                         ->where('tile_j', $nj)
                         ->first();

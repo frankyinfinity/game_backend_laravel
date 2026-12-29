@@ -248,7 +248,12 @@ class MapDrawService
                 if ($detailTile && !empty($detailTile->data)) {
                     $square->addAttributes('data', $detailTile->data);
                 }
-                $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_DOWN, $jsContentClickTile);
+                // Il click che apre il panel del tile vale solo per i tile
+                // normali: le celle extended (bordo) non sono interattive.
+                $isExtended = $detailTile !== null && $detailTile->type === MapDetailTile::TYPE_EXTENDED;
+                if (!$isExtended) {
+                    $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_DOWN, $jsContentClickTile);
+                }
                 $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_OVER, $jsContentPointerOverTile);
                 $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_OUT, $jsContentPointerOutTile);
 

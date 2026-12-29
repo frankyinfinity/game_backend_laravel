@@ -848,13 +848,17 @@ function buildAttackItems(startI, startJ, elementUid, callback) {
           let targetI = startI;
           let targetJ = startJ;
 
+          // La matrice walkable include le celle extended: indici = coord grezza - offset
+          const wOff = walkableResult.offset || { i: 0, j: 0 };
           for (const dir of directions) {
             const newI = elementTileI + dir.di;
             const newJ = elementTileJ + dir.dj;
+            const wi = newI - wOff.i;
+            const wj = newJ - wOff.j;
 
-            if (newI >= 0 && newI < walkableResult.dimensions.rows &&
-                newJ >= 0 && newJ < walkableResult.dimensions.cols &&
-                walkableResult.tile_walkable[newI][newJ]) {
+            if (wi >= 0 && wi < walkableResult.dimensions.rows &&
+                wj >= 0 && wj < walkableResult.dimensions.cols &&
+                walkableResult.tile_walkable[wi][wj]) {
               targetI = newI;
               targetJ = newJ;
               break;
@@ -1899,8 +1903,13 @@ function requestMapData(config, callback) {
         if (response.success && Array.isArray(response[responseKey])) {
           const data = response[responseKey];
           const dimensions = response.dimensions || { rows: data.length, cols: data[0]?.length || 0 };
-          console.log(`[Entity ${entityUid}] Received ${responseKey}: ${dimensions.rows}x${dimensions.cols}`);
-          finish({ success: true, [responseKey]: data, dimensions });
+          const offset = response.offset || { i: 0, j: 0 };
+          // L'offset viaggia anche come proprieta' dell'array: findPathBFS e
+          // getTileCenter lo usano per convertire le coordinate grezze (i,j)
+          // negli indici della matrice (che include le celle extended).
+          data.offset = offset;
+          console.log(`[Entity ${entityUid}] Received ${responseKey}: ${dimensions.rows}x${dimensions.cols} offset=${offset.i},${offset.j}`);
+          finish({ success: true, [responseKey]: data, dimensions, offset });
           return;
         }
 
@@ -1944,19 +1953,28 @@ function getTileCoordinatesFromMap(callback) {
   return requestMapData(MAP_DATA_REQUESTS.coordinates, callback);
 }
 
-// Algoritmo BFS per trovare il percorso più breve tra due punti su una griglia walkable
+// Algoritmo BFS per trovare il percorso più breve tra due punti su una griglia walkable.
+// Le coordinate (i,j) sono quelle grezze del tile; la matrice include le celle
+// extended ed e' indicizzata con un offset (tileWalkable.offset).
 function findPathBFS(tileWalkable, startI, startJ, targetI, targetJ) {
   const rows = tileWalkable.length;
   const cols = tileWalkable[0]?.length || 0;
+  const off = tileWalkable.offset || { i: 0, j: 0 };
+
+  // Conversione coordinate grezze -> indici di matrice
+  const toIdx = (i, j) => ({ i: i - off.i, j: j - off.j });
+  const inBounds = (mi, mj) => mi >= 0 && mi < rows && mj >= 0 && mj < cols;
+
+  const s = toIdx(startI, startJ);
+  const t = toIdx(targetI, targetJ);
 
   // Verifica che le coordinate siano valide
-  if (startI < 0 || startI >= rows || startJ < 0 || startJ >= cols ||
-      targetI < 0 || targetI >= rows || targetJ < 0 || targetJ >= cols) {
+  if (!inBounds(s.i, s.j) || !inBounds(t.i, t.j)) {
     return { success: false, error: 'Coordinates out of bounds' };
   }
 
   // Verifica che start e target siano walkable
-  if (!tileWalkable[startI][startJ] || !tileWalkable[targetI][targetJ]) {
+  if (!tileWalkable[s.i][s.j] || !tileWalkable[t.i][t.j]) {
     return { success: false, error: 'Start or target position is not walkable' };
   }
 
@@ -1976,7 +1994,7 @@ function findPathBFS(tileWalkable, startI, startJ, targetI, targetJ) {
   // BFS
   const visited = Array.from({ length: rows }, () => Array(cols).fill(false));
   const queue = [{ i: startI, j: startJ, path: [] }];
-  visited[startI][startJ] = true;
+  visited[s.i][s.j] = true;
 
   while (queue.length > 0) {
     const current = queue.shift();
@@ -1984,10 +2002,11 @@ function findPathBFS(tileWalkable, startI, startJ, targetI, targetJ) {
     for (const dir of directions) {
       const newI = current.i + dir.di;
       const newJ = current.j + dir.dj;
+      const n = toIdx(newI, newJ);
 
       // Verifica bounds e se è walkable e non visitato
-      if (newI >= 0 && newI < rows && newJ >= 0 && newJ < cols &&
-          tileWalkable[newI][newJ] && !visited[newI][newJ]) {
+      if (inBounds(n.i, n.j) &&
+          tileWalkable[n.i][n.j] && !visited[n.i][n.j]) {
 
         const newPath = [...current.path, { action: dir.name, i: newI, j: newJ }];
 
@@ -2000,7 +2019,7 @@ function findPathBFS(tileWalkable, startI, startJ, targetI, targetJ) {
           };
         }
 
-        visited[newI][newJ] = true;
+        visited[n.i][n.j] = true;
         queue.push({ i: newI, j: newJ, path: newPath });
       }
     }
@@ -2148,7 +2167,11 @@ function clearPathViaPusher(pathLength) {
 // Fallback: griglia teorica (TILE_SIZE / MAP_START_X/Y) quando il tile non ha
 // coordinate salvate, così il movimento dell'entity non si blocca mai.
 function getTileCenter(i, j, tileCoordinates) {
-  const coordinates = (tileCoordinates && tileCoordinates[i]) ? tileCoordinates[i][j] : null;
+  // La matrice include le celle extended ed e' indicizzata con un offset
+  const off = (tileCoordinates && tileCoordinates.offset) ? tileCoordinates.offset : { i: 0, j: 0 };
+  const mi = i - off.i;
+  const mj = j - off.j;
+  const coordinates = (tileCoordinates && tileCoordinates[mi]) ? tileCoordinates[mi][mj] : null;
   const center = coordinates ? coordinates.center : null;
 
   if (center && typeof center.x === 'number' && typeof center.y === 'number') {

@@ -1367,7 +1367,11 @@ function getTileCoordinatesFromMap() {
  * container (port di getTileCenter di entity: fallback griglia teorica).
  */
 function getTileCenter(i, j, tileCoordinates) {
-    const coordinates = (tileCoordinates && tileCoordinates[i]) ? tileCoordinates[i][j] : null;
+    // La matrice include le celle extended ed e' indicizzata con un offset
+    const off = (tileCoordinates && tileCoordinates.offset) ? tileCoordinates.offset : { i: 0, j: 0 };
+    const mi = i - off.i;
+    const mj = j - off.j;
+    const coordinates = (tileCoordinates && tileCoordinates[mi]) ? tileCoordinates[mi][mj] : null;
     const center = coordinates ? coordinates.center : null;
 
     if (center && typeof center.x === 'number' && typeof center.y === 'number') {
@@ -1587,7 +1591,13 @@ function requestMapData(config) {
                 if (String(response.request_id || '') !== String(requestId)) return;
                 settleAttempt(() => {
                     if (response.success && Array.isArray(response[responseKey])) {
-                        finish({ success: true, [responseKey]: response[responseKey] });
+                        const data = response[responseKey];
+                        const offset = response.offset || { i: 0, j: 0 };
+                        // L'offset viaggia come proprieta' dell'array: findPathBFS
+                        // e getTileCenter lo usano per convertire le coordinate
+                        // grezze (i,j) negli indici della matrice (extended incluse).
+                        data.offset = offset;
+                        finish({ success: true, [responseKey]: data, offset });
                         return;
                     }
                     nextAttempt(transportIndex, attemptIndex);
@@ -1607,11 +1617,19 @@ function requestMapData(config) {
 function findPathBFS(tileWalkable, startI, startJ, targetI, targetJ) {
     const rows = tileWalkable.length;
     const cols = tileWalkable[0] ? tileWalkable[0].length : 0;
-    if (startI < 0 || startI >= rows || startJ < 0 || startJ >= cols ||
-        targetI < 0 || targetI >= rows || targetJ < 0 || targetJ >= cols) {
+    const off = tileWalkable.offset || { i: 0, j: 0 };
+
+    // Conversione coordinate grezze -> indici di matrice (offset extended)
+    const toIdx = (i, j) => ({ i: i - off.i, j: j - off.j });
+    const inBounds = (mi, mj) => mi >= 0 && mi < rows && mj >= 0 && mj < cols;
+
+    const s = toIdx(startI, startJ);
+    const t = toIdx(targetI, targetJ);
+
+    if (!inBounds(s.i, s.j) || !inBounds(t.i, t.j)) {
         return { success: false, error: 'Coordinates out of bounds' };
     }
-    if (!tileWalkable[startI][startJ] || !tileWalkable[targetI][targetJ]) {
+    if (!tileWalkable[s.i][s.j] || !tileWalkable[t.i][t.j]) {
         return { success: false, error: 'Start or target position is not walkable' };
     }
     if (startI === targetI && startJ === targetJ) {
@@ -1627,20 +1645,21 @@ function findPathBFS(tileWalkable, startI, startJ, targetI, targetJ) {
 
     const visited = Array.from({ length: rows }, () => Array(cols).fill(false));
     const queue = [{ i: startI, j: startJ, path: [] }];
-    visited[startI][startJ] = true;
+    visited[s.i][s.j] = true;
 
     while (queue.length > 0) {
         const current = queue.shift();
         for (const dir of directions) {
             const newI = current.i + dir.di;
             const newJ = current.j + dir.dj;
-            if (newI >= 0 && newI < rows && newJ >= 0 && newJ < cols &&
-                tileWalkable[newI][newJ] && !visited[newI][newJ]) {
+            const n = toIdx(newI, newJ);
+            if (inBounds(n.i, n.j) &&
+                tileWalkable[n.i][n.j] && !visited[n.i][n.j]) {
                 const newPath = [...current.path, { action: dir.name, i: newI, j: newJ }];
                 if (newI === targetI && newJ === targetJ) {
                     return { success: true, path: newPath };
                 }
-                visited[newI][newJ] = true;
+                visited[n.i][n.j] = true;
                 queue.push({ i: newI, j: newJ, path: newPath });
             }
         }
