@@ -87,11 +87,18 @@ class GenerateMapDetailExtendedBorderJob implements ShouldQueue
         }
 
         // Decrementa il contatore dei MapDetail pendenti; quando arriva a zero
-        // tutti i bordi extended sono pronti e si continua la catena
+        // tutti i bordi extended sono pronti e si continua la catena.
+        // Il map_detail_id da salvare sul player e' quello di SPAWN (cache),
+        // non quello del detail appena elaborato.
         $remaining = Cache::decrement(self::pendingKey($this->mapId));
         if ($remaining !== null && $remaining <= 0) {
             Cache::forget(self::pendingKey($this->mapId));
-            InitializePlayerProfileJob::dispatch($this->player, $this->registrationData, $this->mapDetailId);
+            $spawnMapDetailId = Cache::pull(GenerateMapExtendedBordersJob::spawnKey($this->mapId));
+            InitializePlayerProfileJob::dispatch(
+                $this->player,
+                $this->registrationData,
+                $spawnMapDetailId !== null ? (int) $spawnMapDetailId : null
+            );
         }
     }
 }

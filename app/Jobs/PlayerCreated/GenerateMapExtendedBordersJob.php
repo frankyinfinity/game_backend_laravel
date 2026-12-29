@@ -22,6 +22,16 @@ class GenerateMapExtendedBordersJob implements ShouldQueue
 
     public $timeout = 120;
 
+    /**
+     * Chiave cache con il map_detail_id di spawn del player (quello risolto
+     * da BuildPlayerMapJob), da passare a InitializePlayerProfileJob quando
+     * tutti i bordi extended sono pronti.
+     */
+    public static function spawnKey(int $mapId): string
+    {
+        return 'player_created_extended_borders_spawn_' . $mapId;
+    }
+
     protected $player;
 
     protected $registrationData;
@@ -56,6 +66,10 @@ class GenerateMapExtendedBordersJob implements ShouldQueue
         // Contatore dei MapDetail da elaborare: l'ultimo job completato
         // dispatchera' InitializePlayerProfileJob
         Cache::put(GenerateMapDetailExtendedBorderJob::pendingKey($mapId), count($detailIds), 3600);
+
+        // map_detail_id di spawn del player: NON e' quello del detail in
+        // lavorazione, va conservato a parte per InitializePlayerProfileJob
+        Cache::put(self::spawnKey($mapId), $this->mapDetailId, 3600);
 
         // Dispatch di tutti i job: il limite di concorrenza (4 alla volta)
         // e' gestito da GenerateMapDetailExtendedBorderJob con un semaforo

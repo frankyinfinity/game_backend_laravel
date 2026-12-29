@@ -155,10 +155,12 @@ class ExtendedBorderService
         // Celle extended: [tile_i, tile_j, tile_id sorgente, map_detail_id vicino, i/j sorgente]
         // I bordi usano la riga/colonna piu' vicina del vicino (anelli r=1..R);
         // gli angoli sono blocchi R×R: prima il vicino diagonale, poi i laterali.
+        // Se il vicino non esiste (detail sul bordo della mappa) si usa come
+        // sorgente il bordo PROPRIO del detail, specchiato verso l'esterno.
         $cells = [];
 
-        // Ritorna la cella extended per un angolo provando i candidati in ordine
-        $cornerCell = function (int $ti, int $tj, array $candidates) use ($sourceTileId): ?array {
+        // Ritorna la cella extended provando i candidati [MapDetail, srcTi, srcTj] in ordine
+        $pickCell = function (int $ti, int $tj, array $candidates) use ($sourceTileId): ?array {
             foreach ($candidates as [$neighbor, $sti, $stj]) {
                 $src = $sourceTileId($neighbor, $sti, $stj);
                 if ($src) {
@@ -168,54 +170,54 @@ class ExtendedBorderService
             return null;
         };
 
-        if ($top) {
-            for ($r = 1; $r <= $R; $r++) {
-                $srcTi = (int) $top->grid_height - $r;
-                for ($tj = 0; $tj < $gridW; $tj++) {
-                    $src = $sourceTileId($top, $srcTi, $tj);
-                    if ($src) {
-                        $cells[] = [-$r, $tj, $src, $top->id, $srcTi, $tj];
-                    }
+        for ($r = 1; $r <= $R; $r++) {
+            for ($tj = 0; $tj < $gridW; $tj++) {
+                // Bordo in alto: riga inferiore del vicino, o riga superiore propria
+                $candidates = [];
+                if ($top) {
+                    $candidates[] = [$top, (int) $top->grid_height - $r, $tj];
+                }
+                $candidates[] = [$detail, $r - 1, $tj];
+                if ($cell = $pickCell(-$r, $tj, $candidates)) {
+                    $cells[] = $cell;
+                }
+
+                // Bordo in basso: riga superiore del vicino, o riga inferiore propria
+                $candidates = [];
+                if ($bottom) {
+                    $candidates[] = [$bottom, $r - 1, $tj];
+                }
+                $candidates[] = [$detail, $gridH - $r, $tj];
+                if ($cell = $pickCell($gridH - 1 + $r, $tj, $candidates)) {
+                    $cells[] = $cell;
                 }
             }
-        }
-        if ($bottom) {
-            for ($r = 1; $r <= $R; $r++) {
-                $srcTi = $r - 1;
-                for ($tj = 0; $tj < $gridW; $tj++) {
-                    $src = $sourceTileId($bottom, $srcTi, $tj);
-                    if ($src) {
-                        $cells[] = [$gridH - 1 + $r, $tj, $src, $bottom->id, $srcTi, $tj];
-                    }
+            for ($ti = 0; $ti < $gridH; $ti++) {
+                // Bordo a sinistra: colonna destra del vicino, o colonna sinistra propria
+                $candidates = [];
+                if ($left) {
+                    $candidates[] = [$left, $ti, (int) $left->grid_width - $r];
                 }
-            }
-        }
-        if ($left) {
-            for ($r = 1; $r <= $R; $r++) {
-                $srcTj = (int) $left->grid_width - $r;
-                for ($ti = 0; $ti < $gridH; $ti++) {
-                    $src = $sourceTileId($left, $ti, $srcTj);
-                    if ($src) {
-                        $cells[] = [$ti, -$r, $src, $left->id, $ti, $srcTj];
-                    }
+                $candidates[] = [$detail, $ti, $r - 1];
+                if ($cell = $pickCell($ti, -$r, $candidates)) {
+                    $cells[] = $cell;
                 }
-            }
-        }
-        if ($right) {
-            for ($r = 1; $r <= $R; $r++) {
-                $srcTj = $r - 1;
-                for ($ti = 0; $ti < $gridH; $ti++) {
-                    $src = $sourceTileId($right, $ti, $srcTj);
-                    if ($src) {
-                        $cells[] = [$ti, $gridW - 1 + $r, $src, $right->id, $ti, $srcTj];
-                    }
+
+                // Bordo a destra: colonna sinistra del vicino, o colonna destra propria
+                $candidates = [];
+                if ($right) {
+                    $candidates[] = [$right, $ti, $r - 1];
+                }
+                $candidates[] = [$detail, $ti, $gridW - $r];
+                if ($cell = $pickCell($ti, $gridW - 1 + $r, $candidates)) {
+                    $cells[] = $cell;
                 }
             }
         }
 
         for ($ri = 1; $ri <= $R; $ri++) {
             for ($rj = 1; $rj <= $R; $rj++) {
-                // topLeft
+                // topLeft: diagonale, poi top/left, infine angolo proprio
                 $candidates = [];
                 if ($topLeft) {
                     $candidates[] = [$topLeft, (int) $topLeft->grid_height - $ri, (int) $topLeft->grid_width - $rj];
@@ -226,7 +228,8 @@ class ExtendedBorderService
                 if ($left) {
                     $candidates[] = [$left, 0, (int) $left->grid_width - $rj];
                 }
-                if ($candidates && ($cell = $cornerCell(-$ri, -$rj, $candidates))) {
+                $candidates[] = [$detail, $ri - 1, $rj - 1];
+                if ($cell = $pickCell(-$ri, -$rj, $candidates)) {
                     $cells[] = $cell;
                 }
 
@@ -241,7 +244,8 @@ class ExtendedBorderService
                 if ($right) {
                     $candidates[] = [$right, $ri - 1, $rj - 1];
                 }
-                if ($candidates && ($cell = $cornerCell(-$ri, $gridW - 1 + $rj, $candidates))) {
+                $candidates[] = [$detail, $ri - 1, $gridW - $rj];
+                if ($cell = $pickCell(-$ri, $gridW - 1 + $rj, $candidates)) {
                     $cells[] = $cell;
                 }
 
@@ -256,7 +260,8 @@ class ExtendedBorderService
                 if ($left) {
                     $candidates[] = [$left, (int) $left->grid_height - $ri, (int) $left->grid_width - $rj];
                 }
-                if ($candidates && ($cell = $cornerCell($gridH - 1 + $ri, -$rj, $candidates))) {
+                $candidates[] = [$detail, $gridH - $ri, $rj - 1];
+                if ($cell = $pickCell($gridH - 1 + $ri, -$rj, $candidates)) {
                     $cells[] = $cell;
                 }
 
@@ -271,7 +276,8 @@ class ExtendedBorderService
                 if ($right) {
                     $candidates[] = [$right, (int) $right->grid_height - $ri, $rj - 1];
                 }
-                if ($candidates && ($cell = $cornerCell($gridH - 1 + $ri, $gridW - 1 + $rj, $candidates))) {
+                $candidates[] = [$detail, $gridH - $ri, $gridW - $rj];
+                if ($cell = $pickCell($gridH - 1 + $ri, $gridW - 1 + $rj, $candidates)) {
                     $cells[] = $cell;
                 }
             }
