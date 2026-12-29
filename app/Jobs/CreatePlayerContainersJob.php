@@ -2,9 +2,9 @@
 
 namespace App\Jobs;
 
+use App\Jobs\PlayerCreated\ActivatePlayerJob;
 use App\Models\Player;
 use App\Services\DockerContainerService;
-use App\Services\EntityCreationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -30,10 +30,8 @@ class CreatePlayerContainersJob implements ShouldQueue
         $containerService = app(DockerContainerService::class);
         $containerService->createContainersForPlayer($this->player);
 
-        $this->player->active = true;
-        $this->player->save();
-
-        \Log::info('Player attivato dopo creazione container', ['player_id' => $this->player->id]);
+        // Attivazione del player in un job dedicato (ultimo step della catena)
+        ActivatePlayerJob::dispatch($this->player);
     }
 }
 
