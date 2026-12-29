@@ -3,7 +3,7 @@
 namespace App\Jobs\PlayerCreated;
 
 use App\Jobs\CreatePlayerContainersJob;
-use App\Jobs\PlayerCreated\CreateEntityTablesJob;
+use App\Jobs\PlayerCreated\CreatePlayerEntityTablesJob;
 use App\Models\Age;
 use App\Models\AgePlayer;
 use App\Models\Phase;
@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\Storage;
  * In coda al termine dispatcha CreateEntityTablesJob (se ci sono i dati di
  * registrazione) oppure CreatePlayerContainersJob.
  */
-class CloneObjectiveStructureJob implements ShouldQueue
+class ClonePlayerObjectivesJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -57,7 +57,7 @@ class CloneObjectiveStructureJob implements ShouldQueue
         // Crea tutte le tabelle per l'entity del player E avvia i container:
         // il service accetta in ingresso SOLO $i e $j
         if (!empty($this->registrationData)) {
-            CreateEntityTablesJob::dispatch($player, $this->registrationData);
+            CreatePlayerEntityTablesJob::dispatch($player, $this->registrationData);
         } else {
             CreatePlayerContainersJob::dispatch($player);
         }

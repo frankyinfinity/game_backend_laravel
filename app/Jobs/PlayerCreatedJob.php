@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Jobs\PlayerCreated\SetupPlayerJob;
+use App\Jobs\PlayerCreated\InitializePlayerResourcesJob;
 use App\Models\Player;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -41,6 +41,6 @@ class PlayerCreatedJob implements ShouldQueue
     {
         ini_set('memory_limit', '-1');
 
-        SetupPlayerJob::dispatch($this->player, $this->registrationData);
+        InitializePlayerResourcesJob::dispatch($this->player, $this->registrationData);
     }
 }

@@ -2,7 +2,7 @@
 
 namespace App\Jobs\PlayerCreated;
 
-use App\Jobs\PlayerCreated\CloneObjectiveStructureJob;
+use App\Jobs\PlayerCreated\ClonePlayerObjectivesJob;
 use App\Models\Player;
 use App\Models\PlayerRuleChimicalElement;
 use App\Models\PlayerRuleChimicalElementDetail;
@@ -18,7 +18,7 @@ use Illuminate\Queue\SerializesModels;
  * Clona le RuleChimicalElements per il player.
  * In coda al termine dispatcha CloneObjectiveStructureJob.
  */
-class CloneRuleChimicalElementsJob implements ShouldQueue
+class ClonePlayerRuleChimicalElementsJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -41,7 +41,7 @@ class CloneRuleChimicalElementsJob implements ShouldQueue
 
         $this->cloneRuleChimicalElements($player);
 
-        CloneObjectiveStructureJob::dispatch($player, $this->registrationData);
+        ClonePlayerObjectivesJob::dispatch($player, $this->registrationData);
     }
 
     /**

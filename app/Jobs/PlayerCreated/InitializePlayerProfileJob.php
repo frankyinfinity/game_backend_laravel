@@ -2,8 +2,7 @@
 
 namespace App\Jobs\PlayerCreated;
 
-use App\Jobs\PlayerCreated\CloneObjectiveStructureJob;
-use App\Jobs\PlayerCreated\CloneRuleChimicalElementsJob;
+use App\Jobs\PlayerCreated\ClonePlayerRuleChimicalElementsJob;
 use App\Models\Player;
 use App\Models\PlayerHasScore;
 use App\Models\Score;
@@ -19,7 +18,7 @@ use Illuminate\Queue\SerializesModels;
  * PlayerHasScore e Specie (LUCA).
  * In coda al termine dispatcha CloneRuleChimicalElementsJob.
  */
-class InitializePlayerJob implements ShouldQueue
+class InitializePlayerProfileJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -45,7 +44,7 @@ class InitializePlayerJob implements ShouldQueue
 
         $this->initializePlayerWithRegistrationData($player, $this->mapDetailId);
 
-        CloneRuleChimicalElementsJob::dispatch($player, $this->registrationData);
+        ClonePlayerRuleChimicalElementsJob::dispatch($player, $this->registrationData);
     }
 
     /**

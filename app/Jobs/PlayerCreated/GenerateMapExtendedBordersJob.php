@@ -2,7 +2,7 @@
 
 namespace App\Jobs\PlayerCreated;
 
-use App\Jobs\PlayerCreated\InitializePlayerJob;
+use App\Jobs\PlayerCreated\InitializePlayerProfileJob;
 use App\Models\MapDetail;
 use App\Models\Player;
 use App\Services\ExtendedBorderService;
@@ -17,7 +17,7 @@ use Illuminate\Queue\SerializesModels;
  * del player, in base alle regioni adiacenti.
  * In coda al termine dispatcha InitializePlayerJob.
  */
-class GenerateExtendedBordersJob implements ShouldQueue
+class GenerateMapExtendedBordersJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -45,6 +45,6 @@ class GenerateExtendedBordersJob implements ShouldQueue
             app(ExtendedBorderService::class)->processMap((int) $mapDetail->map_id);
         }
 
-        InitializePlayerJob::dispatch($this->player, $this->registrationData, $this->mapDetailId);
+        InitializePlayerProfileJob::dispatch($this->player, $this->registrationData, $this->mapDetailId);
     }
 }

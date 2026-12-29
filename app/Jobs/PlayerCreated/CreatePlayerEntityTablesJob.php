@@ -15,7 +15,7 @@ use Illuminate\Queue\SerializesModels;
  * Crea tutte le tabelle per l'entity del player tramite EntityCreationService
  * (accetta in ingresso SOLO $i e $j) e poi avvia i container.
  */
-class CreateEntityTablesJob implements ShouldQueue
+class CreatePlayerEntityTablesJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 

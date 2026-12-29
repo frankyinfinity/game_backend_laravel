@@ -2,7 +2,7 @@
 
 namespace App\Jobs\PlayerCreated;
 
-use App\Jobs\PlayerCreated\CreatePlayerMapJob;
+use App\Jobs\PlayerCreated\BuildPlayerMapJob;
 use App\Models\Player;
 use App\Models\PlayerValue;
 use App\Services\DockerContainerService;
@@ -16,7 +16,7 @@ use Illuminate\Queue\SerializesModels;
  * Primo step della registrazione player: valori di default e volume Docker.
  * In coda al termine dispatcha CreatePlayerMapJob.
  */
-class SetupPlayerJob implements ShouldQueue
+class InitializePlayerResourcesJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -45,6 +45,6 @@ class SetupPlayerJob implements ShouldQueue
         $containerService = app(DockerContainerService::class);
         $containerService->ensurePlayerVolume($player);
 
-        CreatePlayerMapJob::dispatch($player, $this->registrationData);
+        BuildPlayerMapJob::dispatch($player, $this->registrationData);
     }
 }

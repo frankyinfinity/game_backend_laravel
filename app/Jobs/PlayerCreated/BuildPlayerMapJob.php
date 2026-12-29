@@ -4,8 +4,8 @@ namespace App\Jobs\PlayerCreated;
 
 use App\Jobs\GeneratePlanetMapJob;
 use App\Jobs\GenerateRegionImagesJob;
-use App\Jobs\PlayerCreated\GenerateExtendedBordersJob;
-use App\Jobs\PlayerCreated\InitializePlayerJob;
+use App\Jobs\PlayerCreated\GenerateMapExtendedBordersJob;
+use App\Jobs\PlayerCreated\InitializePlayerProfileJob;
 use App\Models\ChimicalElement;
 use App\Models\ComplexChimicalElement;
 use App\Models\FamilyTile;
@@ -35,7 +35,7 @@ use Illuminate\Support\Facades\Storage;
  * e risolve map_detail_id. In coda al termine dispatcha
  * GenerateExtendedBordersJob (o InitializePlayerJob se non c'e' detail).
  */
-class CreatePlayerMapJob implements ShouldQueue
+class BuildPlayerMapJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -66,9 +66,9 @@ class CreatePlayerMapJob implements ShouldQueue
 
         // Bordo di tile extended attorno a ogni MapDetail, in base alle regioni adiacenti
         if ($mapDetailId) {
-            GenerateExtendedBordersJob::dispatch($player, $this->registrationData, $mapDetailId);
+            GenerateMapExtendedBordersJob::dispatch($player, $this->registrationData, $mapDetailId);
         } else {
-            InitializePlayerJob::dispatch($player, $this->registrationData, null);
+            InitializePlayerProfileJob::dispatch($player, $this->registrationData, null);
         }
     }
 
