@@ -2017,38 +2017,32 @@ class GameController extends Controller
     }
 
     /**
-     * Changemap: quando un'entity arriva su un tile EXTENDED, la cella punta
-     * (via colonna data) al tile sorgente nel MapDetail adiacente. L'endpoint
-     * restituisce le coordinate del tile sorgente (map_detail_id, i, j) del
-     * vicino; per ora NON aggiorna l'entity.
-     * Se il bordo e' generato dal proprio detail (mappa senza vicino) non
-     * c'e' changemap.
+     * Changemap: quando un'entity arriva su un tile EXTENDED, dispatcha
+     * ChangeMapJob che per ora si limita a loggare l'evento.
      */
     public function changeMap(Request $request): \Illuminate\Http\JsonResponse
     {
         $entityUid = $request->input('entity_uid');
         $tileI = $request->input('tile_i');
         $tileJ = $request->input('tile_j');
-        $currentMapDetailId = $request->input('map_detail_id');
+        $mapDetailId = $request->input('map_detail_id');
 
-        if (!$entityUid || !is_numeric($tileI) || !is_numeric($tileJ) || !is_numeric($currentMapDetailId)) {
+        if (!$entityUid || !is_numeric($tileI) || !is_numeric($tileJ) || !is_numeric($mapDetailId)) {
             return response()->json([
                 'success' => false,
                 'message' => 'entity_uid, tile_i, tile_j and map_detail_id are required',
             ], 400);
         }
 
-        $entity = Entity::query()->where('uid', $entityUid)->first();
-        if (!$entity) {
-            return response()->json(['success' => false, 'message' => 'Entity not found'], 404);
-        }
-
         $tileI = (int) $tileI;
         $tileJ = (int) $tileJ;
-        $currentMapDetailId = (int) $currentMapDetailId;
+        $mapDetailId = (int) $mapDetailId;
 
+        // Solo se la cella e' davvero extended si dispatcha il job.
+        // Al job si passa il tile di ARRIVO (cella extended) e le
+        // coordinate del tile SORGENTE (campo data: map_detail_id, i, j).
         $extendedTile = \App\Models\MapDetailTile::query()
-            ->where('map_detail_id', $currentMapDetailId)
+            ->where('map_detail_id', $mapDetailId)
             ->where('tile_i', $tileI)
             ->where('tile_j', $tileJ)
             ->where('type', \App\Models\MapDetailTile::TYPE_EXTENDED)
@@ -2062,47 +2056,24 @@ class GameController extends Controller
             ]);
         }
 
-        // Il tile sorgente e' il campo data del tile extended
-        // ({i, j, map_detail_id} del tile nel MapDetail adiacente)
         $data = $extendedTile->data ?? [];
-        $mapDetailId = (int) ($data['map_detail_id'] ?? 0);
+        $dataMapDetailId = (int) ($data['map_detail_id'] ?? 0);
         $dataI = (int) ($data['i'] ?? 0);
         $dataJ = (int) ($data['j'] ?? 0);
 
-        if (!$mapDetailId || $mapDetailId === $currentMapDetailId) {
-            return response()->json([
-                'success' => true,
-                'changed' => false,
-                'message' => 'Nessun MapDetail adiacente (bordo proprio)',
-            ]);
-        }
-
-        // Il tile sorgente deve esistere come tile normale nel vicino
-        $targetTile = \App\Models\MapDetailTile::query()
-            ->where('map_detail_id', $mapDetailId)
-            ->where('tile_i', $dataI)
-            ->where('tile_j', $dataJ)
-            ->where('type', '!=', \App\Models\MapDetailTile::TYPE_EXTENDED)
-            ->first();
-
-        if (!$targetTile) {
-            return response()->json([
-                'success' => false,
-                'changed' => false,
-                'message' => 'Tile sorgente non trovato nel MapDetail adiacente',
-            ], 404);
-        }
-
-        // Per ora NON si aggiorna l'entity: si restituiscono solo le
-        // coordinate del tile sorgente (i, j, map_detail_id del vicino).
-        Log::info("changeMap: entity {$entityUid} su tile extended ({$tileI},{$tileJ}) map_detail {$currentMapDetailId} -> sorgente map_detail {$mapDetailId} ({$dataI},{$dataJ})");
+        \App\Jobs\ChangeMapJob::dispatch(
+            entityUid: (string) $entityUid,
+            tileI: $tileI,
+            tileJ: $tileJ,
+            mapDetailId: $mapDetailId,
+            dataMapDetailId: $dataMapDetailId,
+            dataI: $dataI,
+            dataJ: $dataJ
+        );
 
         return response()->json([
             'success' => true,
             'changed' => true,
-            'map_detail_id' => $mapDetailId,
-            'tile_i' => $dataI,
-            'tile_j' => $dataJ,
         ]);
     }
 
