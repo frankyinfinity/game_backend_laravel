@@ -601,6 +601,8 @@ class DockerContainerService
      */
     private function executeRemoteDockerCommand(array $dockerArgs): string
     {
+        // I comandi docker via SSH possono durare molto: niente limite PHP
+        set_time_limit(0);
         $dockerCmd = 'docker ' . implode(' ', array_map('escapeshellarg', $dockerArgs));
 
         $process = new Process([
@@ -1834,6 +1836,7 @@ class DockerContainerService
 
     private function executeRemoteDockerCommandWithInput(array $dockerArgs, ?string $stdin = null): string
     {
+        set_time_limit(0);
         $dockerCmd = 'docker ' . implode(' ', array_map('escapeshellarg', $dockerArgs));
 
         // For large stdin payloads, use scp + remote execution to avoid plink stdin issues on Windows
@@ -1873,6 +1876,7 @@ class DockerContainerService
      */
     private function executeRemoteDockerCommandWithScp(array $dockerArgs, string $stdin): string
     {
+        set_time_limit(0);
         $tempLocal = tempnam(sys_get_temp_dir(), 'docker_stdin_');
         file_put_contents($tempLocal, $stdin);
 
