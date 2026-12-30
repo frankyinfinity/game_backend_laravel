@@ -12,5 +12,8 @@ $last = Illuminate\Support\Facades\DB::table('failed_jobs')->orderByDesc('id')->
 if ($last) {
     $payload = json_decode($last->payload, true);
     echo "job: " . ($payload['displayName'] ?? '?') . "\n";
-    echo substr($last->exception, 0, 3000) . "\n";
+    echo "attempts: " . ($payload['attempts'] ?? '?') . "\n";
+    echo "maxTries: " . ($payload['maxTries'] ?? $payload['tries'] ?? '?') . "\n";
+    echo "timeout: " . ($payload['timeout'] ?? '?') . "\n";
+    echo substr($last->exception, 0, 1500) . "\n";
 }

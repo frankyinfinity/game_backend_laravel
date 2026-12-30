@@ -987,18 +987,17 @@ class DockerContainerService
                 return;
             }
 
-            // Un container per volta: un singolo container in stato stale
-            // (es. "task already exists") non deve far fallire l'intero batch
-            $failed = [];
-            foreach ($containerIds as $containerId) {
-                try {
-                    $this->executeRemoteDockerCommand(['start', $containerId]);
-                } catch (\Throwable $e) {
-                    $failed[] = $containerId;
-                    \Log::error("docker start fallito per container {$containerId} (player {$target->id}): " . $e->getMessage());
-                }
+            // Una sola chiamata SSH per tutti i container: 9 sessioni SSH
+            // sequenziali superano il timeout del worker. Se docker start
+            // fallisce (es. un container in stato stale) il job NON deve
+            // fallire: i container sani sono comunque partiti.
+            try {
+                $args = array_merge(['start'], $containerIds);
+                $this->executeRemoteDockerCommand($args);
+                \Log::info("docker start eseguito in una singola operazione per il player {$target->id}");
+            } catch (\Throwable $e) {
+                \Log::error("docker start parziale/fallito per il player {$target->id}: " . $e->getMessage());
             }
-            \Log::info("docker start eseguito per il player {$target->id}: " . count($containerIds) . " container, " . count($failed) . " falliti");
             return;
         }
 
@@ -1037,20 +1036,17 @@ class DockerContainerService
                 return;
             }
 
-            // Un container per volta: una singola chiamata docker stop con
-            // tutti gli ID puo' superare i limiti della connessione SSH
-            // (docker stop attende il timeout per OGNI container) e un
-            // container in errore non deve bloccare gli altri
-            $failed = [];
-            foreach ($containerIds as $containerId) {
-                try {
-                    $this->executeRemoteDockerCommand(['stop', $containerId]);
-                } catch (\Throwable $e) {
-                    $failed[] = $containerId;
-                    \Log::error("docker stop fallito per container {$containerId} (player {$target->id}): " . $e->getMessage());
-                }
+            // Una sola chiamata SSH per tutti i container con timeout corto:
+            // docker stop attende il timeout per OGNI container e con il
+            // default (10s) 9 container superano i limiti della connessione.
+            // Se fallisce il job NON deve fallire.
+            try {
+                $args = array_merge(['stop', '-t', '3'], $containerIds);
+                $this->executeRemoteDockerCommand($args);
+                \Log::info("docker stop eseguito in una singola operazione per il player {$target->id}");
+            } catch (\Throwable $e) {
+                \Log::error("docker stop parziale/fallito per il player {$target->id}: " . $e->getMessage());
             }
-            \Log::info("docker stop eseguito per il player {$target->id}: " . count($containerIds) . " container, " . count($failed) . " falliti");
             return;
         }
 
