@@ -987,13 +987,18 @@ class DockerContainerService
                 return;
             }
 
-            try {
-                $args = array_merge(['start'], $containerIds);
-                $this->executeRemoteDockerCommand($args);
-                \Log::info("docker start eseguito in una singola operazione per il player {$target->id}");
-            } catch (\Exception $e) {
-                throw new RuntimeException("Errore durante docker start per il player {$target->id}: " . $e->getMessage());
+            // Un container per volta: un singolo container in stato stale
+            // (es. "task already exists") non deve far fallire l'intero batch
+            $failed = [];
+            foreach ($containerIds as $containerId) {
+                try {
+                    $this->executeRemoteDockerCommand(['start', $containerId]);
+                } catch (\Throwable $e) {
+                    $failed[] = $containerId;
+                    \Log::error("docker start fallito per container {$containerId} (player {$target->id}): " . $e->getMessage());
+                }
             }
+            \Log::info("docker start eseguito per il player {$target->id}: " . count($containerIds) . " container, " . count($failed) . " falliti");
             return;
         }
 
@@ -1032,13 +1037,20 @@ class DockerContainerService
                 return;
             }
 
-            try {
-                $args = array_merge(['stop'], $containerIds);
-                $this->executeRemoteDockerCommand($args);
-                \Log::info("docker stop eseguito in una singola operazione per il player {$target->id}");
-            } catch (\Exception $e) {
-                throw new RuntimeException("Errore durante docker stop per il player {$target->id}: " . $e->getMessage());
+            // Un container per volta: una singola chiamata docker stop con
+            // tutti gli ID puo' superare i limiti della connessione SSH
+            // (docker stop attende il timeout per OGNI container) e un
+            // container in errore non deve bloccare gli altri
+            $failed = [];
+            foreach ($containerIds as $containerId) {
+                try {
+                    $this->executeRemoteDockerCommand(['stop', $containerId]);
+                } catch (\Throwable $e) {
+                    $failed[] = $containerId;
+                    \Log::error("docker stop fallito per container {$containerId} (player {$target->id}): " . $e->getMessage());
+                }
             }
+            \Log::info("docker stop eseguito per il player {$target->id}: " . count($containerIds) . " container, " . count($failed) . " falliti");
             return;
         }
 

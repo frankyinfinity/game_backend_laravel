@@ -225,10 +225,24 @@ class MapDrawService
                 //Square
                 $squareUid = 'square_' . $i . '_' . $j;
 
-                //Click
+                //Click: vale per tutti i tile, extended inclusi. Per una cella
+                // extended si usano le coordinate della tile SORGENTE quando
+                // appartiene allo stesso mapDetail, cosi' il panel mostra i
+                // dati reali del tile invece di quelli (vuoti) della cella.
+                $clickI = $i;
+                $clickJ = $j;
+                $isExtended = $detailTile !== null && $detailTile->type === MapDetailTile::TYPE_EXTENDED;
+                if ($isExtended && $detailTile && !empty($detailTile->data)) {
+                    $srcData = is_string($detailTile->data) ? json_decode($detailTile->data, true) : $detailTile->data;
+                    if (is_array($srcData) && isset($srcData['i'], $srcData['j'])
+                        && (int) ($srcData['map_detail_id'] ?? $mapDetail->id) === (int) $mapDetail->id) {
+                        $clickI = (int) $srcData['i'];
+                        $clickJ = (int) $srcData['j'];
+                    }
+                }
                 $jsContentClickTile = Helper::setCommonJsCode($jsContentClickTileTemplate, Str::random(20));
-                $jsContentClickTile = str_replace('__i__', $i, $jsContentClickTile);
-                $jsContentClickTile = str_replace('__j__', $j, $jsContentClickTile);
+                $jsContentClickTile = str_replace('__i__', $clickI, $jsContentClickTile);
+                $jsContentClickTile = str_replace('__j__', $clickJ, $jsContentClickTile);
                 $jsContentClickTile = str_replace('__ports__', $portsJson, $jsContentClickTile);
 
                 //Pointer
@@ -255,12 +269,7 @@ class MapDrawService
                 if ($detailTile && !empty($detailTile->data)) {
                     $square->addAttributes('data', $detailTile->data);
                 }
-                // Il click che apre il panel del tile vale solo per i tile
-                // normali: le celle extended (bordo) non sono interattive.
-                $isExtended = $detailTile !== null && $detailTile->type === MapDetailTile::TYPE_EXTENDED;
-                if (!$isExtended) {
-                    $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_DOWN, $jsContentClickTile);
-                }
+                $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_DOWN, $jsContentClickTile);
                 $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_OVER, $jsContentPointerOverTile);
                 $square->setInteractive(BasicDraw::INTERACTIVE_POINTER_OUT, $jsContentPointerOutTile);
 
