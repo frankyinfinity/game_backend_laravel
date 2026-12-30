@@ -225,25 +225,15 @@ class MapDrawService
                 //Square
                 $squareUid = 'square_' . $i . '_' . $j;
 
-                //Click: vale per tutti i tile, extended inclusi. Per una cella
-                // extended si usano le coordinate della tile SORGENTE quando
-                // appartiene allo stesso mapDetail, cosi' il panel mostra i
-                // dati reali del tile invece di quelli (vuoti) della cella.
-                $clickI = $i;
-                $clickJ = $j;
+                //Click: per tutti i tile (serve anche per il movement verso le
+                // celle extended). Il flag __extended__ dice al JS di non
+                // aprire il tile panel sulle celle extended.
                 $isExtended = $detailTile !== null && $detailTile->type === MapDetailTile::TYPE_EXTENDED;
-                if ($isExtended && $detailTile && !empty($detailTile->data)) {
-                    $srcData = is_string($detailTile->data) ? json_decode($detailTile->data, true) : $detailTile->data;
-                    if (is_array($srcData) && isset($srcData['i'], $srcData['j'])
-                        && (int) ($srcData['map_detail_id'] ?? $mapDetail->id) === (int) $mapDetail->id) {
-                        $clickI = (int) $srcData['i'];
-                        $clickJ = (int) $srcData['j'];
-                    }
-                }
                 $jsContentClickTile = Helper::setCommonJsCode($jsContentClickTileTemplate, Str::random(20));
-                $jsContentClickTile = str_replace('__i__', $clickI, $jsContentClickTile);
-                $jsContentClickTile = str_replace('__j__', $clickJ, $jsContentClickTile);
+                $jsContentClickTile = str_replace('__i__', $i, $jsContentClickTile);
+                $jsContentClickTile = str_replace('__j__', $j, $jsContentClickTile);
                 $jsContentClickTile = str_replace('__ports__', $portsJson, $jsContentClickTile);
+                $jsContentClickTile = str_replace('__EXTENDED__', $isExtended ? '1' : '0', $jsContentClickTile);
 
                 //Pointer
                 $squareColor = $formattedHexColor;

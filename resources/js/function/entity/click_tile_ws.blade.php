@@ -5,6 +5,9 @@
         let actual_focus_uid_element = AppData.actual_focus_uid_element ?? null;
         let i = '__i__';
         let j = '__j__';
+        // Cella extended (bordo della mappa): il click serve solo per il
+        // movement verso/attraverso il tile, NON apre il tile panel
+        let isExtendedTile = '__EXTENDED__' === '1';
 
         if (actual_focus_uid_entity !== null) {
 
@@ -83,7 +86,7 @@
             }
             connectAndSend(port);
 
-        } else if (actual_focus_uid_element === null) {
+        } else if (actual_focus_uid_element === null && !isExtendedTile) {
 
             var mapContainerName = '__MAP_CONTAINER_NAME__';
             window.gameWebSockets = window.gameWebSockets || {};

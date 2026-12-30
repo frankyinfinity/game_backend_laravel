@@ -1472,13 +1472,12 @@ class GameController extends Controller
         $tileWalkable = array_fill(0, $rows, array_fill(0, $cols, 0));
 
         // Set walkable based on tile type: 1 = liquid (walkable), 0 = solid (not walkable)
+        // Le celle extended usano lo stesso json_tile del tile sorgente
+        // (TileObserver copiata 'type' dalla family tile), quindi sono
+        // percorribili/attraversabili come tile normali.
         foreach ($tiles as $tileData) {
             $i = (int) $tileData['i'];
             $j = (int) $tileData['j'];
-            // Le celle extended (bordo) non sono percorribili
-            if (($tileData['type'] ?? null) === MapDetailTile::TYPE_EXTENDED) {
-                continue;
-            }
             $tileType = $tileData['tile']['type'] ?? null;
             // TYPE_LIQUID = 1 (walkable), TYPE_SOLID = 0 (not walkable)
             $tileWalkable[$i - $minI][$j - $minJ] = ($tileType == FamilyTile::TYPE_LIQUID) ? 1 : 0;
@@ -1970,12 +1969,8 @@ class GameController extends Controller
         $tileI = (int) $tileI;
         $tileJ = (int) $tileJ;
 
-        if ($tileI < 0 || $tileJ < 0) {
-            return response()->json([
-                'success' => false,
-                'message' => 'tile_i and tile_j must be positive',
-            ], 400);
-        }
+        // Le celle extended hanno coordinate negative (bordo superiore/
+        // sinistro della mappa): non vanno rifiutate.
 
         $entity = Entity::query()->where('uid', $entityUid)->first();
 
