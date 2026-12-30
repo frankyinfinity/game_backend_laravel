@@ -2510,7 +2510,13 @@ function updateEntityPositionOnApi(tileI, tileJ, callback) {
             lastPersistedTileI = numericI;
             lastPersistedTileJ = numericJ;
             console.log(`[Entity ${entityUid}] Position updated on DB: I: ${numericI} - J: ${numericJ}`);
-            settle({ success: true, tile_i: numericI, tile_j: numericJ });
+            if (response.is_extended) {
+              // Tile extended (bordo della mappa): chiama changemap per
+              // passare al MapDetail adiacente (se esiste)
+              console.log(`[Entity ${entityUid}] ⚠️ Arrivato su tile EXTENDED (${numericI}, ${numericJ}) - changemap`);
+              callChangeMapApi(numericI, numericJ, mapDetailIdToSend);
+            }
+            settle({ success: true, tile_i: numericI, tile_j: numericJ, is_extended: !!response.is_extended });
             return;
           }
 
@@ -2539,6 +2545,81 @@ function updateEntityPositionOnApi(tileI, tileJ, callback) {
     });
 
     // Se il backend non risponde, non bloccare la coda delle API
+    req.setTimeout(API_REQUEST_TIMEOUT_MS, () => {
+      req.destroy(new Error(`timeout after ${API_REQUEST_TIMEOUT_MS}ms`));
+    });
+
+    req.write(payload);
+    req.end();
+  });
+}
+
+// Chiama l'API changemap quando l'entity arriva su un tile extended:
+// il backend sposta l'entity sul tile sorgente del MapDetail adiacente.
+// Solo log dell'esito: il ridisegno della mappa non e' ancora gestito.
+function callChangeMapApi(tileI, tileJ, mapDetailId) {
+  if (!sessionCookie) {
+    console.error(`[Entity ${entityUid}] ⛔ changemap skipped: no session cookie`);
+    return;
+  }
+  if (mapDetailId === null || mapDetailId === undefined || Number(mapDetailId) <= 0) {
+    console.error(`[Entity ${entityUid}] ⛔ changemap skipped: map_detail_id non valido (${mapDetailId})`);
+    return;
+  }
+
+  const payload = JSON.stringify({
+    entity_uid: entityUid,
+    tile_i: Number(tileI),
+    tile_j: Number(tileJ),
+    map_detail_id: Number(mapDetailId),
+  });
+
+  enqueueApiCallToQueue(MOVEMENT_QUEUE, (done) => {
+    const options = {
+      hostname: new URL(backendUrl).hostname,
+      port: new URL(backendUrl).port || 80,
+      path: '/api/auth/game/entity/change_map',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+        'Cookie': sessionCookie,
+        'X-XSRF-TOKEN': xsrfToken
+      },
+    };
+
+    const req = http.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const response = JSON.parse(data);
+          if (response.success) {
+            if (response.changed) {
+              console.log(`[Entity ${entityUid}] 🗺️ changemap OK: ora in map_detail ${response.map_detail_id} tile (${response.tile_i}, ${response.tile_j})`);
+            } else {
+              console.log(`[Entity ${entityUid}] changemap: nessun cambio mappa (${response.message || 'n/a'})`);
+            }
+          } else if (handleAuthFailure(res, 'changeMap')) {
+            // re-login avviato
+          } else {
+            console.error(`[Entity ${entityUid}] ⛔ changemap failed (status ${res.statusCode}): ${response.message || 'Unknown error'}`);
+          }
+        } catch (error) {
+          if (!handleAuthFailure(res, 'changeMap')) {
+            console.error(`[Entity ${entityUid}] Error parsing changemap response: ${error.message}. Status: ${res.statusCode}`);
+          }
+        }
+        done();
+      });
+    });
+
+    req.on('error', (error) => {
+      console.error(`[Entity ${entityUid}] Error calling changemap: ${error.message}`);
+      done();
+    });
+
     req.setTimeout(API_REQUEST_TIMEOUT_MS, () => {
       req.destroy(new Error(`timeout after ${API_REQUEST_TIMEOUT_MS}ms`));
     });

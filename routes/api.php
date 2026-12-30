@@ -33,6 +33,7 @@ Route::group(['prefix' => 'auth'], function () {
   Route::post('/game/entity/movement', [App\Http\Controllers\Api\GameController::class, 'movement'])->name('game.entity.movement');
   Route::post('/game/entity/get_position', [App\Http\Controllers\Api\GameController::class, 'getPosition'])->name('game.entity.get_position');
   Route::post('/game/entity/update_position', [App\Http\Controllers\Api\GameController::class, 'updateEntityPosition'])->name('game.entity.update_position');
+  Route::post('/game/entity/change_map', [App\Http\Controllers\Api\GameController::class, 'changeMap'])->name('game.entity.change_map');
   Route::post('/game/entity/attack_element', [App\Http\Controllers\Api\GameController::class, 'attackElement'])->name('game.entity.attack_element');
   Route::post('/game/entity/division', [App\Http\Controllers\Api\GameController::class, 'division'])->name('game.entity.division');
   Route::post('/game/get_tiles_by_map_detail', [App\Http\Controllers\Api\GameController::class, 'getTilesByMapDetail'])->name('game.get_tiles_by_map_detail');
