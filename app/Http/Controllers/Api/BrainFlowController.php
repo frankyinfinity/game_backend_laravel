@@ -433,6 +433,9 @@ class BrainFlowController extends Controller
                 if (!$this->isLiquidTileAt($tiles, $i, $j)) {
                     continue;
                 }
+                if (!$this->isNormalTileAt($tiles, $i, $j)) {
+                    continue;
+                }
 
                 $hasLiveEntity = Entity::query()
                     ->where('state', Entity::STATE_LIFE)
@@ -466,6 +469,21 @@ class BrainFlowController extends Controller
             return is_array($tile)
                 && isset($tile['tile']['type'])
                 && $tile['tile']['type'] === 1;
+        }
+
+        return false;
+    }
+
+    /**
+     * True solo se la cella e' un tile NORMAL del MapDetail (type 'normal').
+     * Le celle extended (bordo della mappa) non sono candidate di movimento.
+     */
+    private function isNormalTileAt($tiles, int $tileI, int $tileJ): bool
+    {
+        if ($tiles instanceof \Illuminate\Support\Collection) {
+            $tile = $tiles->where('i', $tileI)->where('j', $tileJ)->first();
+            return is_array($tile)
+                && ($tile['type'] ?? null) === \App\Models\MapDetailTile::TYPE_NORMAL;
         }
 
         return false;
